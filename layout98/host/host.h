@@ -32,11 +32,28 @@ extern void script_start(MWContext *cx, const char *address);
 extern void script_run(void);
 extern void script_url(MWContext *cx, URL_Struct *url);	/* a javascript: address */
 
+/* fetch.c: files that the page asks for while it is open */
+enum { FETCH_IMAGE, FETCH_SCRIPT, FETCH_STYLE, FETCH_HTML };
+typedef struct Fetch {
+    struct Fetch *next;
+    int id, kind, asked;
+    URL_Struct *url;
+    FO_Present_Types format;
+    MWContext *cx;
+    Net_GetUrlExitFunc *done;
+} Fetch;
+extern Fetch *fetches;		/* those that have not arrived, oldest first */
+extern int fetch_wait(MWContext *cx);
+/* What came: status is HTTP's, or 0 if there was no answer.  0 if nobody waits for it. */
+extern int fetch_arrived(int id, int status, const char *type, const uint8 *bytes, int32 len);
+
 /* draw.c */
 extern void draw_functions(ContextFuncs *f);
 extern void draw_start(MWContext *cx);		/* before layout: attach a compositor */
 extern int  draw_page(MWContext *cx, int w, int h);	/* onto the canvas; 0 on failure */
 extern LO_Color draw_background;
+typedef struct { int32 x, y; } Place;
+extern Place draw_origin;		/* of the layer being painted */
 extern void draw_shadow_colors(LO_Color bg, LO_Color *top, LO_Color *bottom, LO_Color *select);
 extern void draw_bevel(int x, int y, int w, int h, int thick, LO_Color top, LO_Color bottom);
 

@@ -48,6 +48,8 @@ extern QueueStackElement *et_TopQueue;
 
 /* ---- whose turn it is ---- */
 
+static MWContext *script_page;
+
 static char threads[2];
 #define MOZILLA ((PRThread *)&threads[0])
 #define SCRIPTS ((PRThread *)&threads[1])
@@ -181,14 +183,14 @@ PRMonitor *PR_NewNamedMonitor(const char *name) { return (PRMonitor *)&monitor; 
 /*
  * Whoever waits, waits for the other.  Only scripts do so in practice, for the
  * end of a document.write (see et_SubEventLoop).  Layout can then itself be
- * waiting for an image's size, which arrives by timer.
+ * waiting for a file, or an image's size: see fetch_wait.
  */
 PRStatus PR_Wait(PRMonitor *mon, PRIntervalTime ticks)
 {
     if (running == SCRIPTS) {
 	if (run_mozilla()) return PR_SUCCESS;
 	running = MOZILLA;
-	ticks = host_run_timers(1);
+	ticks = host_run_timers(1) || fetch_wait(script_page);
 	running = SCRIPTS;
 	if (ticks) return PR_SUCCESS;
 	if (et_TopQueue && et_TopQueue->down) {
@@ -221,6 +223,7 @@ void script_start(MWContext *cx, const char *address)
 {
     History_entry *entry = calloc(1, sizeof *entry);
 
+    script_page = cx;
     /* Scripts take their origin, and their document's address, from here. */
     entry->address = strdup(address);
     entry->title = strdup("");
@@ -294,44 +297,6 @@ void XP_MakeHTMLAlert(void *cx, char *html)
     *to = 0;
     fprintf(stderr, "%s\n", text);
     free(text);
-}
-
-/* ---- streams, for document.open and scripts from elsewhere ---- */
-
-NET_StreamClass *NET_StreamBuilder(FO_Present_Types format, URL_Struct *url, MWContext *cx)
-{
-    static char plain[] = "<PLAINTEXT>";
-    NET_StreamClass *stream;
-    PA_InitData init;
-    int text = url->content_type && !strcmp(url->content_type, TEXT_PLAIN);
-
-    if (!text && (!url->content_type || strcmp(url->content_type, TEXT_HTML))) return NULL;
-    init.output_func = LO_ProcessTag;
-    stream = PA_BeginParseMDL(format, &init, url, cx);
-    if (stream && text) stream->put_block(stream, plain, sizeof plain - 1);
-    return stream;
-}
-
-/* Nothing can be fetched.  Say so later, since the caller is not ready to hear. */
-typedef struct { URL_Struct *url; MWContext *cx; Net_GetUrlExitFunc *fn; } Fetch;
-
-static void fetch_failed(void *data)
-{
-    Fetch *f = data;
-
-    f->fn(f->url, -1, f->cx);
-    free(f);
-}
-
-int NET_GetURL(URL_Struct *url, FO_Present_Types format, MWContext *cx, Net_GetUrlExitFunc *fn)
-{
-    Fetch *f = malloc(sizeof *f);
-
-    fprintf(stderr, "cannot load %s\n", url->address);
-    f->url = url; f->cx = cx; f->fn = fn;
-    if (fn) FE_SetTimeout(fetch_failed, f, 0);
-    else free(f);
-    return -1;
 }
 
 /* ---- history: one entry, the page itself ---- */
@@ -451,8 +416,6 @@ JSObject *lm_DefinePkcs11(MochaDecoder *d) { return d->window_object; }
 JSObject *lm_DefineHardware(MochaDecoder *d, JSObject *parent) { return d->window_object; }
 Bool XP_IsContextInList(MWContext *cx) { return cx != NULL; }
 XP_Bool NET_IsLocalFileURL(char *address) { return NET_URL_Type(address) == FILE_TYPE_URL; }
-/* For new Image(), which only has to exist: see IL_GetImage. */
-IL_GroupContext *IL_NewGroupContext(void *display, IMGCBIF *callbacks) { return display; }
 
 int PREF_GetConfigContext(JSContext **cx) { *cx = NULL; return -1; }
 int PREF_GetGlobalConfigObject(JSObject **obj) { *obj = NULL; return -1; }

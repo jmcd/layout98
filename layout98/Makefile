@@ -23,6 +23,7 @@ INCDIRS := shim host third_party $(JS98)/compat $(JS98)/nspr $(JS98)/src include
 	lib/layout lib/libparse lib/liblayer/include lib/liblayer/src lib/libstyle lib/libnet \
 	lib/libmocha js/jsj sun-java/stubs/include nav-java/stubs/include \
 	nsprpub/pr/include nsprpub/pr/include/private nsprpub/lib/ds \
+	jpeg modules/libimg/png \
 	$(wildcard modules/*/public modules/*/include modules/*/src modules/*/*/include)
 DEFS := -DXP_UNIX -DLINUX -Dlinux -DNSPR20 -DNSPR -DNETSCAPE -DMOZILLA_CLIENT \
 	-DNO_SECURITY -DLAYERS -DMOCHA -DDEBUG -DHAVE_STRERROR -DNEED_UINT_T
@@ -35,14 +36,14 @@ CFLAGS += -Werror=int-conversion
 CPPFLAGS += $(if $(filter wasm%,$(CONFIG)),-include sys/types.h)
 
 PROGRAMS := boxes render web
-SRCS := $(wildcard lib/*/*.c lib/*/src/*.c host/*.c)
+SRCS := $(wildcard lib/*/*.c lib/*/src/*.c modules/*/src/*.c modules/libimg/png/*.c jpeg/*.c host/*.c)
 OBJS := $(SRCS:%.c=$(OBJ)/%.o)
 # What the programs share.
 COMMON := $(filter-out $(PROGRAMS:%=$(OBJ)/host/%.o),$(OBJS))
 JSOBJS = $(filter-out %/js.o,$(wildcard $(JS98)/$(OBJ)/*/*.o))
 
 # net.h uses PRFileDesc but relies on others to have declared it.
-$(OBJ)/lib/libnet/mkparse.o $(OBJ)/lib/libnet/mkutils.o: CPPFLAGS += -include prio.h
+$(OBJ)/lib/libnet/mkparse.o $(OBJ)/lib/libnet/mkutils.o $(OBJ)/modules/libimg/src/%.o: CPPFLAGS += -include prio.h
 
 $(OBJ)/host/font.o: CPPFLAGS += -DFONT_DIR='"$(if $(filter wasm%,$(CONFIG)),,$(CURDIR))/fonts"'
 

@@ -1,0 +1,17 @@
+<TITLE>Pictures</TITLE>
+<BODY BACKGROUND="files/tile.gif" BGCOLOR="#FFFFFF">
+<P>GIF: <IMG SRC="files/ball.gif"> <IMG SRC="files/interlaced.gif"> <IMG SRC="files/loop.gif"> <IMG SRC="files/once.gif">
+JPEG: <IMG SRC="files/photo.jpg"> <IMG SRC="files/progressive.jpg"> <IMG SRC="files/grey.jpg"> XBM: <IMG SRC="files/bits.xbm">
+<P>PNG: <IMG SRC="files/rgb.png"> <IMG SRC="files/alpha.png"> <IMG SRC="files/greyalpha.png"> <IMG SRC="files/grey.png">
+<IMG SRC="files/palette.png"> <IMG SRC="files/deep.png"> <IMG SRC="files/interlaced.png">
+<P>Scaled: <IMG SRC="files/ball.gif" WIDTH=60 HEIGHT=20> <IMG SRC="files/photo.jpg" WIDTH=20> <IMG SRC="files/alpha.png" WIDTH=90 HEIGHT=60>
+<IMG SRC="files/alpha.png" WIDTH=20 HEIGHT=20 BORDER=3> <A HREF="x.html"><IMG SRC="files/ball.gif" ALIGN=MIDDLE></A>
+<P>Bad: <IMG SRC="files/broken.gif" ALT="broken"> <IMG SRC="files/notimage.gif" ALT="not one"> <IMG SRC="files/missing.gif" ALT="missing">
+<IMG SRC="/mc-icons/menu.gif"> <IMG SRC="/ns-icons/sound.gif">
+<TABLE BORDER><TR><TD BACKGROUND="files/ball.gif" WIDTH=100 HEIGHT=50>In a cell<TD BGCOLOR=yellow><IMG SRC="files/ball.gif"></TABLE>
+<LAYER LEFT=400 TOP=230 WIDTH=100 HEIGHT=70 BACKGROUND="files/photo.jpg">Layer</LAYER>
+<SCRIPT>
+document.write(document.images.length + " images, the first " + document.images[0].width + " wide.");
+var later = new Image(); later.src = "files/rgb.png"; later.onload = done;
+function done() { document.images[1].src = "files/photo.jpg"; }
+</SCRIPT>

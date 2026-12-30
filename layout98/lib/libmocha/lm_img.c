@@ -670,6 +670,16 @@ LM_ReflectImage(MWContext *context, LO_ImageStruct *image_data,
     image->decoder = HOLD_BACK_COUNT(decoder);
     image->index = index;
     image->layer_id = layer_id;
+    /* layout98: a script asked for it, and it may have loaded before; layout
+       will not say so again. */
+    if (!tag) {
+	image->pending_events = PR_BIT(LM_IMGUNBLOCK);
+	image->complete = (JSBool)(image_data->image_status == IL_FRAME_COMPLETE ||
+	    image_data->image_status == IL_IMAGE_COMPLETE ||
+	    image_data->image_status == IL_ABORTED ||
+	    (image_data->image_status >= IL_ERROR_NO_DATA &&
+	     image_data->image_status <= IL_ERROR_INTERNAL));
+    }
     image->name = JS_NewStringCopyZ(cx, (const char *) name);
     if (!JS_LockGCThing(cx, image->name)) {
 	obj = NULL;

@@ -27,8 +27,8 @@ int host_go;
 int host_scroll[2], host_scrolled;
 
 /* The link under the mouse, as of the last move. */
-typedef struct { LO_AnchorData *anchor; int32 x, y, docx, docy, layer; } Place;
-static Place over, was_over;
+typedef struct { LO_AnchorData *anchor; int32 x, y, docx, docy, layer; } Spot;
+static Spot over, was_over;
 
 static int32 seen_doc;		/* the document that these are about */
 static LO_Element *armed;	/* the link the button went down on */
@@ -159,7 +159,7 @@ static void follow(MWContext *cx, LO_Element *e, int32 type, void *data, ETEvent
     XP_FREE(e);
 }
 
-static void click(MWContext *cx, LO_Element *e, LO_AnchorData *anchor, const Place *p)
+static void click(MWContext *cx, LO_Element *e, LO_AnchorData *anchor, const Spot *p)
 {
     LO_ImageStruct *image = &e->lo_image;
     Point *at = NULL;
@@ -190,7 +190,7 @@ static void click(MWContext *cx, LO_Element *e, LO_AnchorData *anchor, const Pla
 /* A script clicks a link. */
 void event_click(MWContext *cx, LO_Element *e)
 {
-    Place p;
+    Spot p;
 
     memset(&p, 0, sizeof p);
     p.anchor = e->type == LO_TEXT ? e->lo_text.anchor_href :
@@ -206,7 +206,7 @@ static void crossed(MWContext *cx, LO_Element *e, int32 type, void *data, ETEven
     XP_FREE(e);
 }
 
-static void cross(MWContext *cx, int32 type, const Place *p)
+static void cross(MWContext *cx, int32 type, const Spot *p)
 {
     JSEvent *event = XP_NEW_ZAP(JSEvent);
 

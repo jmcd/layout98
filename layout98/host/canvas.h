@@ -22,6 +22,13 @@ extern void canvas_stipple(int x, int y, int w, int h, LO_Color c); /* every oth
 extern void canvas_mask(int x, int y, int w, int h, const uint8 *coverage, LO_Color c);
 extern void canvas_ellipse(int x, int y, int w, int h, LO_Color c, int outline);
 
+/* A picture as big as it is to be drawn: rows of RGBA whose A means nothing, and
+   perhaps a row of bits for each, first pixel highest, 1 where it is not clear. */
+typedef struct { int w, h; const uint8 *px; int row; const uint8 *mask; int mask_row; } Picture;
+/* Draw what is in a rectangle of it, repeating it beyond its edges.  x and y are
+   where its corner is, wherever the rectangle is. */
+extern void canvas_picture(int x, int y, int left, int top, int w, int h, const Picture *p);
+
 /* region.c */
 typedef struct { int n, max; XP_Rect *r; } Region;	/* rectangles never overlap */
 #endif

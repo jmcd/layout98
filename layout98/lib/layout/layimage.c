@@ -825,6 +825,26 @@ lo_BlockedImageLayout(MWContext *context, lo_DocState *state, PA_Tag *tag,
 	
     XP_ObserverList image_obs_list;   /* List of observers for an image request. */
 
+	/* layout98: wait also for one sized in percent, which is not known until
+	 * its place is; it used to be decoded, and stay, that many pixels wide.
+	 */
+	{
+		static char *sides[2] = { PARAM_WIDTH, PARAM_HEIGHT };
+		Bool is_percent = FALSE;
+		int i;
+
+		for (i = 0; i < 2 && !is_percent; i++)
+			if ((buff = lo_FetchParamValue(context, tag, sides[i])) != NULL)
+			{
+				PA_LOCK(str, char *, buff);
+				(void) lo_ValueOrPercent(str, &is_percent);
+				PA_UNLOCK(buff);
+				PA_FREE(buff);
+			}
+		if (is_percent)
+			return;
+	}
+
 	/* this image layout is going on outside the context
 	 * of normal layout.  We therfore need to manage the
 	 * style stack in here as well as in normal layout
@@ -2776,6 +2796,10 @@ lo_internal_image(MWContext *context, LO_ImageStruct *lo_image, int icon_number,
 {
     int bw = lo_image->border_width;
 
+    /* layout98: a backdrop that did not come shows its colour, not an icon, and
+       its layer must stay the size of the cell. */
+    if (lo_image->image_attr->attrmask & LO_ATTR_BACKDROP)
+        return;
 
     /* Don't draw icons for mocha images. */
     if (lo_image->image_attr->attrmask & LO_ATTR_MOCHA_IMAGE)
@@ -2936,11 +2960,6 @@ lo_ImageObserver(XP_Observable observable, XP_ObservableMsg message,
         break;
 
     case IL_NOT_IN_CACHE:
-        /* layout98: a backdrop shows its colour, not an icon, and its layer
-           must stay the size of the cell. */
-        if (lo_image->image_attr &&
-            (lo_image->image_attr->attrmask & LO_ATTR_BACKDROP))
-            break;
         if (lo_image->lowres_image_req) {
             /* If we already have a lowres image, then use that instead. */
             lo_image->image_req = lo_image->lowres_image_req;

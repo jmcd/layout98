@@ -1,0 +1,17 @@
+<HTML><HEAD><TITLE>Linked files</TITLE>
+<LINK REL=STYLESHEET TYPE="text/css" HREF="files/linked.css">
+<LINK REL=STYLESHEET TYPE="text/javascript" HREF="files/linked.jsss">
+<SCRIPT SRC="files/first.js"></SCRIPT>
+<SCRIPT SRC="files/missing.js"></SCRIPT>
+</HEAD><BODY ONLOAD="document.forms[0].out.value = 'loaded, ' + document.images[0].complete">
+<H1>A style sheet did this</H1>
+<P CLASS=note>And this.
+<BLOCKQUOTE>And a JavaScript one this.</BLOCKQUOTE>
+<SCRIPT>
+document.write("<P>first is " + first + ", second is " + second);
+document.write("<P>An image written: <IMG SRC=files/photo.jpg> and more.");
+document.write("<P>It is " + document.images[0].width + " wide.");
+</SCRIPT>
+<LAYER SRC="files/inside.html" LEFT=300 TOP=300 WIDTH=250></LAYER>
+<FORM><INPUT NAME=out SIZE=30></FORM>
+</BODY></HTML>

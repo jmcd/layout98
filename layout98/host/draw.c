@@ -7,12 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "xp.h"
-#include "libimg.h"
-#include "il_icons.h"
 #include "layers.h"
 #include "layout.h"
 #include "host.h"
 #include "font.h"
+#include "image.h"
 
 static const LO_Color black = { 0, 0, 0 }, white = { 255, 255, 255 };
 static const LO_Color default_background = {
@@ -21,7 +20,7 @@ LO_Color draw_background = {
     LO_DEFAULT_BG_RED, LO_DEFAULT_BG_GREEN, LO_DEFAULT_BG_BLUE };
 
 /* Where the layer being painted starts, in the document. */
-static struct { int32 x, y; } origin;
+Place draw_origin;
 
 /* ---- shadows ---- */
 
@@ -128,8 +127,8 @@ static void solid(int x, int y, int w, int h, Widths b, LO_Color c)
 /* ---- elements ---- */
 
 /* The top left corner of any element, on the canvas. */
-#define LEFT(e) ((int)((e)->x + (e)->x_offset + origin.x))
-#define TOP(e)  ((int)((e)->y + (e)->y_offset + origin.y))
+#define LEFT(e) ((int)((e)->x + (e)->x_offset + draw_origin.x))
+#define TOP(e)  ((int)((e)->y + (e)->y_offset + draw_origin.y))
 
 /* fe_display_text, for characters start up to but not including end */
 static void text_range(LO_TextStruct *text, int32 start, int32 end)
@@ -254,8 +253,8 @@ static void DisplayBorder(MWContext *cx, int where, int x, int y, int w, int h,
 {
     Widths b;
 
-    x += origin.x;
-    y += origin.y;
+    x += draw_origin.x;
+    y += draw_origin.y;
     b.left = b.top = b.right = b.bottom = thick;
     if (style == LO_SOLID) solid(x, y, w, h, b, *color);
     else if (style == LO_BEVEL) sunken(x, y, w, h, thick);
@@ -266,6 +265,7 @@ static void SetBackgroundColor(MWContext *cx, uint8 red, uint8 green, uint8 blue
     draw_background.red = red;
     draw_background.green = green;
     draw_background.blue = blue;
+    image_background(cx);
 }
 
 /* Unlike the others, this is given document coordinates. */
@@ -273,69 +273,6 @@ static void EraseBackground(MWContext *cx, int where, int32 x, int32 y,
 			    uint32 w, uint32 h, LO_Color *bg)
 {
     canvas_fill(x, y, w, h, bg ? *bg : draw_background);
-}
-
-/* ---- the icon shown for an image that has not been loaded ---- */
-
-#define ICON_W 29
-#define ICON_H 32
-
-/* ns/cmd/xfe/icons/images/IReplace.gif */
-static const char *const icon[ICON_H] = {
-    ".....................        ",
-    ".wwwwwwwwwwwwwwwwwww..       ",
-    ".wwwwwwwwwwwwwwwwwww.g.      ",
-    ".wwggggggggggggggggg.wg.     ",
-    ".wwggggggggggggggggg.wwg.    ",
-    ".wwggggggggGGGGGgggg.wwwg.   ",
-    ".wwgggggggGGGGGGGggg.wwwwg.  ",
-    ".wwggggggGGGGGGGGGgg.wwwwwg. ",
-    ".wwggggggGGGGGGGGGggkkkkkkkk ",
-    ".wwggggggGGGGGGGGGgggnnnnnnk.",
-    ".wwggggggGGGGGGGGGgggg.....k.",
-    ".wwggggggGGGGGGGGGgggggggwwk.",
-    ".wwgggggggGGGGGGGggggggggwwk.",
-    ".wwgpggggggGGGGGgggggggggwwk.",
-    ".wwgppgggggggggggggggggggwwk.",
-    ".wwgpppggggggggggggggggggwwk.",
-    ".wwgppppgggggggggggggggggwwk.",
-    ".wwgpppppggggggooooooooggwwk.",
-    ".wwgppppppgggggooooooooggwwk.",
-    ".wwgpppppppggggooooooooggwwk.",
-    ".wwgppppppgggggooooooooggwwk.",
-    ".wwgpppppggggggooooooooggwwk.",
-    ".wwgppppgggggggooooooooggwwk.",
-    ".wwgpppggggggggooooooooggwwk.",
-    ".wwgppgggggggggooooooooggwwk.",
-    ".wwgpggggggggggggggggggggwwk.",
-    ".wwggggggggggggggggggggggwwk.",
-    ".wwggggggggggggggggggggggwwk.",
-    ".wwwwwwwwwwwwwwwwwwwwwwwwwwk.",
-    ".wwwwwwwwwwwwwwwwwwwwwwwwwwk.",
-    "kkkkkkkkkkkkkkkkkkkkkkkkkkkk.",
-    " ............................"
-};
-
-void IL_GetIconDimensions(IL_GroupContext *img_cx, int number, int *w, int *h)
-{
-    *w = ICON_W;
-    *h = ICON_H;
-}
-
-void IL_DisplayIcon(IL_GroupContext *img_cx, int number, int x, int y)
-{
-    static const struct { char key; LO_Color c; } palette[] = {
-	{ '.', { 128, 128, 128 } }, { 'w', { 255, 255, 255 } }, { 'g', { 192, 192, 192 } },
-	{ 'G', { 0, 128, 0 } }, { 'k', { 0, 0, 0 } }, { 'n', { 51, 51, 102 } },
-	{ 'p', { 255, 102, 204 } }, { 'o', { 255, 102, 51 } } };
-    int row, col;
-    size_t i;
-
-    for (row = 0; row < ICON_H; row++)
-	for (col = 0; col < ICON_W; col++)
-	    for (i = 0; i < sizeof palette / sizeof *palette; i++)
-		if (icon[row][col] == palette[i].key)
-		    canvas_fill(x + origin.x + col, y + origin.y + row, 1, 1, palette[i].c);
 }
 
 /*
@@ -425,7 +362,7 @@ static void draw_frame(Frame *f)
 
 /* ---- the compositor ---- */
 
-static void set_origin(CL_Drawable *d, int32 x, int32 y) { origin.x = x; origin.y = y; }
+static void set_origin(CL_Drawable *d, int32 x, int32 y) { draw_origin.x = x; draw_origin.y = y; }
 /* Whatever the compositor paints, it first clips to; so this is what changed. */
 static void set_clip(CL_Drawable *d, FE_Region region)
 {

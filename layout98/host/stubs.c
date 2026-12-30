@@ -70,23 +70,6 @@ STUB(intn, HK_IsHook, (int32 hook_id, void *extra))
 STUB_VOID(HT_AddRelatedLinksFor, (HT_Pane htPane, char *pUrl))
 STUB_VOID(HT_AddSitemapFor, (HT_Pane htPane, char *pUrl, char *pSitemapUrl, char *name))
 STUB_VOID(HT_ExitPage, (HT_Pane htPane, char *pUrl))
-STUB(PRBool, IL_AddGroupObserver, (IL_GroupContext *img_cx, XP_ObserverProc observer,
-    void *closure))
-STUB_VOID(IL_DestroyDummyNetContext, (IL_NetContext *net_cx))
-STUB_VOID(IL_DestroyGroupContext, (IL_GroupContext *image_context))
-STUB_VOID(IL_DestroyImage, (IL_ImageReq *image_req))
-STUB_VOID(IL_DestroyImageGroup, (IL_GroupContext *image_context))
-STUB_VOID(IL_DisplaySubImage, (IL_ImageReq *image_req, int x, int y, int x_offset,
-    int y_offset, int width, int height))
-STUB_VOID(IL_GetNaturalDimensions, (IL_ImageReq *image_req, int *width, int *height))
-STUB_VOID(IL_InterruptContext, (IL_GroupContext *image_context))
-STUB(IL_NetContext *, IL_NewDummyNetContext, (MWContext *context,
-    NET_ReloadMethod cache_reload_policy))
-STUB(PRBool, IL_RemoveGroupObserver, (IL_GroupContext *img_cx, XP_ObserverProc observer,
-    void *closure))
-STUB_VOID(IL_SetDisplayMode, (IL_GroupContext *image_context, uint32 display_flags,
-    IL_DisplayData *display_data))
-STUB(IMGCB *, IMGCBFactory_Create, (JMCException **exception))
 STUB(unsigned char *, INTL_CallCharCodeConverter, (CCCDataObject obj, const unsigned char *str,
     int32 len))
 STUB_VOID(INTL_DestroyCharCodeConverter, (CCCDataObject obj))
@@ -177,5 +160,4 @@ STUB_VOID(XL_GetTextImage, (LO_ImageStruct *image))
 STUB(MWContext *, XP_FindNamedContextInList, (MWContext *context, char *name))
 STUB(int, XP_GetSecurityStatus, (MWContext *pContext))
 STUB_VOID(XP_InterruptContext, (MWContext *context))
-STUB(Bool, XP_IsContextBusy, (MWContext *context))
 STUB(time_t, XP_ParseTimeString, (const char *string, XP_Bool default_to_gmt))

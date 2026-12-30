@@ -98,3 +98,26 @@ void canvas_ellipse(int x, int y, int w, int h, LO_Color c, int outline)
 		blend(px, py, c, n * 255 / 16);
 	    }
 }
+
+void canvas_picture(int x, int y, int left, int top, int w, int h, const Picture *p)
+{
+    XP_Rect r;
+    int i, px, py, sx, sy;
+    const uint8 *from, *mask;
+    uint8 *to;
+
+    for (i = 0; next_part(i, x + left, y + top, w, h, &r); i++)
+	for (py = r.top; py < r.bottom; py++) {
+	    if ((sy = (py - y) % p->h) < 0) sy += p->h;
+	    mask = p->mask ? p->mask + (size_t)sy * p->mask_row : NULL;
+	    to = canvas.px + ((size_t)py * canvas.w + r.left) * 4;
+	    if ((sx = (r.left - x) % p->w) < 0) sx += p->w;
+	    for (px = r.left; px < r.right; px++, to += 4) {
+		from = p->px + (size_t)sy * p->row + sx * 4;
+		if (!mask || mask[sx >> 3] >> (7 - (sx & 7)) & 1) {
+		    to[0] = from[0]; to[1] = from[1]; to[2] = from[2];
+		}
+		if (++sx == p->w) sx = 0;
+	    }
+	}
+}

@@ -12,6 +12,7 @@
 #include "layout.h"
 #include "libi18n.h"
 #include "host.h"
+#include "image.h"
 
 const char *host_type_name(int type)
 {
@@ -63,8 +64,7 @@ MWContext *host_load_html(const char *address, const char *html, size_t len)
     cx->XpixelsPerPoint = cx->YpixelsPerPoint = 96.0 / 72;
     cx->fontScalingPercentage = 1.0;
     cx->context_id = 1;
-    cx->img_cx = (IL_GroupContext *)cx;	/* only have to exist: see IL_GetImage */
-    cx->color_space = (IL_ColorSpace *)cx;
+    image_start(cx);
     draw_start(cx);
     script_start(cx, address);
 

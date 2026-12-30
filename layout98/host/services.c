@@ -11,8 +11,6 @@
 #include "xp.h"
 #include "net.h"
 #include "libevent.h"
-#include "libimg.h"
-#include "il_icons.h"
 #include "glhist.h"
 #include "libi18n.h"
 #include "intl_csi.h"
@@ -67,25 +65,6 @@ NET_cinfo *NET_cinfo_find_type(char *uri)
 /* -1: never visited. */
 int GH_CheckGlobalHistory(char *url) { return -1; }
 
-/*
- * Images: answer as if automatic loading were switched off, so that layout
- * makes room for, and draws, its icon and ALT text.
- */
-IL_ImageReq *IL_GetImage(const char *url, IL_GroupContext *cx, XP_ObserverList observers,
-    IL_IRGB *background, uint32 width, uint32 height, uint32 flags, IL_NetContext *net)
-{
-    IL_MessageData data;
-    int w, h;
-
-    memset(&data, 0, sizeof data);
-    IL_GetIconDimensions(cx, IL_IMAGE_DELAYED, &w, &h);
-    data.icon_number = IL_IMAGE_DELAYED;
-    data.icon_width = w;
-    data.icon_height = h;
-    XP_NotifyObservers(observers, IL_NOT_IN_CACHE, &data);
-    return NULL;
-}
-
 /* ---- characters: one byte each ---- */
 int INTL_CharLen(int cs, unsigned char *s) { return *s ? 1 : 0; }
 char *INTL_NextChar(int cs, char *s) { return s + 1; }
@@ -122,9 +101,19 @@ void INTL_UnicodeToStr(INTL_Encoding_ID enc, INTL_Unicode *u, uint32 n,
    says that there is nothing to convert. */
 CCCDataObject INTL_CreateCharCodeConverter(void) { static char none; return (CCCDataObject)&none; }
 
+/* Error and message numbers, normally made from allxpstr.h. */
+int MK_OUT_OF_MEMORY = -207, MK_UNABLE_TO_LOCATE_FILE = -215,
+    XP_MSG_IMAGE_PIXELS = 1, XP_MSG_IMAGE_NOT_FOUND, XP_MSG_COMPRESS_REMOVE,
+    XP_MSG_JS_CLOSE_WINDOW, XP_MSG_JS_CLOSE_WINDOW_NAME;
+int LAY_PAGEINFO_NOINFO, LAY_PAGEINFO_ACTIONURL, LAY_PAGEINFO_BACKGROUND_IMAGE,
+    LAY_PAGEINFO_EMBED, LAY_PAGEINFO_ENCODING, LAY_PAGEINFO_FRAME,
+    LAY_PAGEINFO_IMAGE, LAY_PAGEINFO_LAYER, LAY_PAGEINFO_METHOD;
+
 char *XP_GetString(int id)
 {
     static char buf[32];
+
+    if (id == XP_MSG_IMAGE_PIXELS) return "%s image %dx%d pixels";
     sprintf(buf, "[message %d]", id);
     return buf;
 }
@@ -171,12 +160,6 @@ int PREF_GetCharPref(const char *name, char *buf, int *len) { return -1; }
 
 /* ---- things that are data, not functions ---- */
 void *WF_fbu;				/* no downloadable fonts */
-
-/* Error and message numbers, normally made from allxpstr.h. */
-int MK_OUT_OF_MEMORY = -207, XP_MSG_JS_CLOSE_WINDOW, XP_MSG_JS_CLOSE_WINDOW_NAME;
-int LAY_PAGEINFO_NOINFO, LAY_PAGEINFO_ACTIONURL, LAY_PAGEINFO_BACKGROUND_IMAGE,
-    LAY_PAGEINFO_EMBED, LAY_PAGEINFO_ENCODING, LAY_PAGEINFO_FRAME,
-    LAY_PAGEINFO_IMAGE, LAY_PAGEINFO_LAYER, LAY_PAGEINFO_METHOD;
 
 /* ---- the parts of libnet that mkparse.c itself leans on ---- */
 int NET_URL_Type(const char *url)
