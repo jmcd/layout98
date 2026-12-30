@@ -1,0 +1,12 @@
+title "Images"  window 640  document 350x160
+text      x=118  y=8    w=164  h=18   16px "Beside the floating image."
+text      x=118  y=26   w=78   h=18   16px "Second line."
+text      x=8    y=86   w=50   h=18   16px "Below. "
+image     x=58   y=68   w=32   h=32  
+text      x=90   y=86   w=134  h=18   16px " after an unsized one "
+image     x=224  y=84   w=32   h=32  
+text      x=256  y=86   w=86   h=18   16px " and another. "
+image     x=8    y=138  w=312  h=10  
+text      x=320  y=134  w=4    h=18   16px " "
+floating:
+  image     x=13   y=8    w=100  h=60  

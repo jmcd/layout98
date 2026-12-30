@@ -1,0 +1,22 @@
+title "Hello from 1998"  window 640  document 640x266
+text      x=8    y=8    w=122  h=36   32px bold "Welcome"
+text      x=8    y=62   w=40   h=18   16px "Some "
+text      x=48   y=62   w=28   h=18   16px bold "bold"
+text      x=76   y=62   w=31   h=18   16px " and "
+text      x=107  y=62   w=30   h=18   16px italic "italic"
+text      x=137  y=62   w=67   h=18   16px " text, with "
+text      x=204  y=62   w=35   h=18   16px link "a link"
+text      x=239  y=62   w=391  h=18   16px " and enough words after it that the paragraph has to wrap onto"
+text      x=8    y=80   w=178  h=18   16px "another line of the window. "
+hrule     x=8    y=124  w=624  h=2   
+bullet    x=30   y=156  w=9    h=9   
+text      x=48   y=152  w=27   h=18   16px "One"
+bullet    x=30   y=174  w=9    h=9   
+text      x=48   y=170  w=30   h=18   16px "Two"
+table     x=8    y=206  w=124  h=52  
+cell      x=11   y=209  w=11   h=22  
+  text      x=13   y=211  w=7    h=18   16px "a"
+cell      x=24   y=209  w=105  h=22  
+  text      x=26   y=211  w=101  h=18   16px "much wider cell"
+cell      x=11   y=233  w=118  h=22  
+  text      x=13   y=235  w=28   h=18   16px "both"

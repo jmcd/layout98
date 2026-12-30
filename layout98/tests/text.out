@@ -1,0 +1,26 @@
+title "Text & entities"  window 640  document 640x322
+text      x=8    y=8    w=88   h=15   13px "one     tab"
+text      x=8    y=23   w=112  h=15   13px "  two   spaces"
+text      x=8    y=53   w=34   h=18   16px "Term"
+text      x=48   y=71   w=56   h=18   16px "Meaning"
+text      x=48   y=107  w=47   h=18   16px "Quoted"
+text      x=27   y=143  w=12   h=18   16px "9."
+text      x=48   y=143  w=27   h=18   16px "nine"
+text      x=19   y=161  w=20   h=18   16px "10."
+text      x=48   y=161  w=19   h=18   16px "ten"
+text      x=8    y=205  w=116  h=18   16px "café <tag> ©1998 "
+text      x=124  y=197  w=31   h=27   24px "big"
+text      x=155  y=201  w=14   h=15   13px "up"
+text      x=169  y=205  w=4    h=18   16px " "
+text      x=173  y=205  w=86   h=18   16px "no break here"
+text      x=259  y=205  w=4    h=18   16px " "
+table     x=8    y=242  w=624  h=36  
+cell      x=8    y=242  w=302  h=36  
+  text      x=8    y=242  w=284  h=18   16px "Words in two columns, a Netscape extension"
+  text      x=8    y=260  w=262  h=18   16px "that nobody else took up, balanced by the"
+cell      x=330  y=242  w=302  h=18  
+  text      x=330  y=242  w=123  h=18   16px "layout engine itself."
+text      x=8    y=296  w=0    h=0   
+text      x=88   y=296  w=76   h=18   16px "after spacer "
+text      x=164  y=296  w=32   h=18   16px "blink"
+text      x=196  y=296  w=4    h=18   16px " "

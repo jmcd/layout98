@@ -1,0 +1,9 @@
+title "Forms"  window 640  document 436x156
+text      x=8    y=11   w=46   h=18   16px "Name: "
+form      x=54   y=8    w=248  h=24  
+text      x=302  y=11   w=4    h=18   16px " "
+form      x=306  y=14   w=13   h=13  
+text      x=319  y=11   w=29   h=18   16px " yes "
+form      x=348  y=8    w=80   h=24  
+form      x=8    y=32   w=344  h=56  
+form      x=8    y=106  w=80   h=24  

@@ -1,0 +1,27 @@
+title "Tables"  window 640  document 640x204
+table     x=0    y=8    w=640  h=170 
+cell      x=0    y=8    w=155  h=170 
+  text      x=4    y=12   w=32   h=15   13px "Home"
+  text      x=4    y=27   w=29   h=15   13px "News"
+  text      x=4    y=44   w=31   h=15   13px "Links"
+  text      x=35   y=42   w=4    h=18   16px " "
+cell      x=155  y=8    w=485  h=170 
+  text      x=159  y=12   w=67   h=27   24px bold "Nested"
+  text      x=159  y=66   w=339  h=18   16px "Text that flows to the left of a right-aligned table, then"
+  text      x=159  y=84   w=377  h=18   16px "carries on underneath it once the table has ended, as text did"
+  text      x=159  y=102  w=370  h=18   16px "in every page of the period, for as long as there are words. "
+  table     x=550  y=92   w=86   h=78  
+  cell      x=554  y=66   w=78   h=20  
+    text      x=555  y=67   w=26   h=18   16px "Cap"
+  cell      x=554  y=96   w=36   h=22  
+    text      x=556  y=98   w=31   h=18   16px bold "Year"
+  cell      x=592  y=96   w=40   h=22  
+    text      x=594  y=98   w=36   h=18   16px bold "Share"
+  cell      x=554  y=120  w=36   h=46  
+    text      x=556  y=134  w=32   h=18   16px "1996"
+  cell      x=592  y=120  w=40   h=22  
+    text      x=594  y=122  w=29   h=18   16px "80%"
+  cell      x=592  y=144  w=40   h=22  
+    text      x=594  y=146  w=29   h=18   16px "75%"
+text      x=275  y=178  w=50   h=18   16px "centred "
+text      x=325  y=180  w=40   h=15   13px "fixed"
