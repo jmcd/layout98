@@ -1,7 +1,7 @@
 # layout98: Netscape's 1998 HTML layout engine, with a stub front end.
-#   make            build/debug/boxes
-#   make check      build both and compare tests/ with the saved results
-#   make asan       build/asan/boxes (needs clang)
+#   make            build/debug/boxes and build/debug/render
+#   make check      build both ways and compare tests/ with the saved results
+#   make asan       the same programs in build/asan (needs clang)
 CONFIG ?= debug
 CC     := $(if $(filter asan,$(CONFIG)),clang,gcc)
 OBJ    := build/$(CONFIG)
@@ -10,7 +10,7 @@ FLAGS_debug := -g -O0
 FLAGS_asan  := -DNO_MEMORY_ARENAS -g -O1 -fsanitize=address -fno-omit-frame-pointer
 JS98   := ../js98
 
-INCDIRS := shim host $(JS98)/compat $(JS98)/nspr $(JS98)/src include \
+INCDIRS := shim host third_party $(JS98)/compat $(JS98)/nspr $(JS98)/src include \
 	lib/layout lib/libparse lib/liblayer/include lib/liblayer/src lib/libstyle lib/libnet \
 	js/jsj sun-java/stubs/include nav-java/stubs/include \
 	nsprpub/pr/include nsprpub/pr/include/private nsprpub/lib/ds \
@@ -22,16 +22,21 @@ CFLAGS := -std=gnu89 -fcommon -fno-strict-aliasing -fwrapv $(FLAGS_$(CONFIG)) $(
 # A pointer returned through an undeclared function is cut to 32 bits.
 CFLAGS += -Werror=int-conversion
 
+PROGRAMS := boxes render
 SRCS := $(wildcard lib/*/*.c lib/*/src/*.c host/*.c)
 OBJS := $(SRCS:%.c=$(OBJ)/%.o)
+# What the programs share.
+COMMON := $(filter-out $(PROGRAMS:%=$(OBJ)/host/%.o),$(OBJS))
 JSOBJS = $(filter-out %/js.o,$(wildcard $(JS98)/$(OBJ)/*/*.o))
 
 # net.h uses PRFileDesc but relies on others to have declared it.
 $(OBJ)/lib/libnet/mkparse.o: CPPFLAGS += -include prio.h
 
-all: $(OBJ)/boxes
-$(OBJ)/boxes: $(OBJS) js98
-	$(CC) $(CFLAGS) -o $@ $(OBJS) $(JSOBJS) -lm
+$(OBJ)/host/font.o: CPPFLAGS += -DFONT_DIR='"$(CURDIR)/fonts"'
+
+all: $(PROGRAMS:%=$(OBJ)/%)
+$(PROGRAMS:%=$(OBJ)/%): $(OBJ)/%: $(OBJ)/host/%.o $(COMMON) js98
+	$(CC) $(CFLAGS) -o $@ $< $(COMMON) $(JSOBJS) -lm
 js98:
 	@$(MAKE) -s -C $(JS98) CONFIG=$(CONFIG) all
 $(OBJ)/%.o: %.c Makefile
@@ -40,8 +45,8 @@ $(OBJ)/%.o: %.c Makefile
 debug asan:
 	$(MAKE) CONFIG=$@ all
 check: debug asan
-	tests/run.sh build/debug/boxes
-	tests/run.sh build/asan/boxes
+	tests/run.sh build/debug
+	tests/run.sh build/asan
 clean:
 	rm -rf build
 .PHONY: all js98 debug asan check clean

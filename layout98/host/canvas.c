@@ -1,0 +1,100 @@
+#include <stdlib.h>
+#include <string.h>
+#include "canvas.h"
+
+Canvas canvas;
+static Region *clip;
+static const XP_Rect *window;
+
+int canvas_resize(int w, int h)
+{
+    free(canvas.px);
+    canvas.w = w;
+    canvas.h = h;
+    canvas.px = malloc((size_t)w * h * 4);
+    if (canvas.px) memset(canvas.px, 0xFF, (size_t)w * h * 4);
+    return canvas.px != NULL;
+}
+
+void canvas_clip(FE_Region region) { clip = region; }
+
+const XP_Rect *canvas_window(const XP_Rect *r)
+{
+    const XP_Rect *old = window;
+    window = r;
+    return old;
+}
+
+/* Cut a shape's box to clip rectangle i.  Returns 0 when there are no more. */
+static int next_part(int i, int x, int y, int w, int h, XP_Rect *out)
+{
+    XP_Rect all, *r = &all;
+
+    if (!canvas.px || i >= (clip ? clip->n : 1)) return 0;
+    all.left = all.top = 0; all.right = canvas.w; all.bottom = canvas.h;
+    out->left = x; out->top = y; out->right = x + w; out->bottom = y + h;
+    XP_IntersectRect(out, &all, out);
+    if (window) XP_IntersectRect(out, (XP_Rect *)window, out);
+    if (clip) { r = &clip->r[i]; XP_IntersectRect(out, r, out); }
+    return 1;
+}
+
+static void blend(int x, int y, LO_Color c, int a)
+{
+    uint8 *p = canvas.px + ((size_t)y * canvas.w + x) * 4;
+
+    p[0] = (c.red * a + p[0] * (255 - a) + 127) / 255;
+    p[1] = (c.green * a + p[1] * (255 - a) + 127) / 255;
+    p[2] = (c.blue * a + p[2] * (255 - a) + 127) / 255;
+}
+
+static void fill(int x, int y, int w, int h, LO_Color c, int stipple)
+{
+    XP_Rect r;
+    int i, px, py;
+
+    for (i = 0; next_part(i, x, y, w, h, &r); i++)
+	for (py = r.top; py < r.bottom; py++)
+	    for (px = r.left; px < r.right; px++)
+		if (!stipple || !((px ^ py) & 1))
+		    blend(px, py, c, 255);
+}
+
+void canvas_fill(int x, int y, int w, int h, LO_Color c) { fill(x, y, w, h, c, 0); }
+void canvas_stipple(int x, int y, int w, int h, LO_Color c) { fill(x, y, w, h, c, 1); }
+
+void canvas_mask(int x, int y, int w, int h, const uint8 *coverage, LO_Color c)
+{
+    XP_Rect r;
+    int i, px, py;
+
+    for (i = 0; next_part(i, x, y, w, h, &r); i++)
+	for (py = r.top; py < r.bottom; py++)
+	    for (px = r.left; px < r.right; px++)
+		blend(px, py, c, coverage[(py - y) * w + px - x]);
+}
+
+/* Is a point, in eighths of a pixel, inside an ellipse filling w by h pixels? */
+static int inside(int x, int y, int w, int h)
+{
+    double dx = (x - w * 4) / (w * 4.0), dy = (y - h * 4) / (h * 4.0);
+    return w > 0 && h > 0 && dx * dx + dy * dy <= 1;
+}
+
+void canvas_ellipse(int x, int y, int w, int h, LO_Color c, int outline)
+{
+    XP_Rect r;
+    int i, px, py, sx, sy, n;
+
+    for (i = 0; next_part(i, x, y, w, h, &r); i++)
+	for (py = r.top; py < r.bottom; py++)
+	    for (px = r.left; px < r.right; px++) {
+		for (n = 0, sy = 1; sy < 8; sy += 2)
+		    for (sx = 1; sx < 8; sx += 2) {
+			int ex = (px - x) * 8 + sx, ey = (py - y) * 8 + sy;
+			n += inside(ex, ey, w, h) &&
+			     !(outline && inside(ex - 8, ey - 8, w - 2, h - 2));
+		    }
+		blend(px, py, c, n * 255 / 16);
+	    }
+}

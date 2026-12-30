@@ -1,6 +1,6 @@
 /*
  * The front end: what a windowing toolkit supplied in 1998, reduced to what
- * layout needs.  Text measurement is real; drawing does nothing.
+ * layout needs.  Drawing is in draw.c and form controls in form.c.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +10,7 @@
 #include "libi18n.h"
 #include "lo_ele.h"
 #include "host.h"
+#include "font.h"
 
 int host_trace;
 
@@ -21,53 +22,28 @@ void host_note(const char *name)
 
 /* ---- text ---- */
 
-/* Adobe Times-Roman advance widths for ' '..'~', in 1/1000 em. */
-static const short times[95] = {
-    250,333,408,500,500,833,778,333,333,333,500,564,250,333,250,278,
-    500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,
-    921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,
-    556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,
-    333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,
-    500,500,333,389,278,500,500,722,500,500,444,480,200,480,541
-};
-
-/* Pixel heights for <FONT SIZE=1..7>, medium being 16. */
-int host_font_pixels(LO_TextAttr *attr)
-{
-    static const int px[8] = { 0, 10, 13, 16, 18, 24, 32, 48 };
-    int size = attr->size < 1 ? 1 : attr->size > 7 ? 7 : attr->size;
-
-    if (attr->point_size > 0)
-	return (int)(attr->point_size * 96 / 72 + 0.5);
-    if ((attr->fontmask & LO_FONT_FIXED) && size > 1)
-	return px[size] * 13 / 16;
-    return px[size];
-}
-
-static int text_width(LO_TextAttr *attr, const char *s, int len)
-{
-    int px = host_font_pixels(attr), w = 0, i;
-
-    for (i = 0; i < len; i++) {
-	unsigned char c = s[i];
-	int unit = (attr->fontmask & LO_FONT_FIXED) ? 600
-		 : (c >= ' ' && c <= '~') ? times[c - ' ']
-		 : c == 0xA0 ? 250 : 500;
-	w += (unit * px + 500) / 1000;	/* whole pixels, like X11 fonts */
-    }
-    return w;
-}
-
 static int GetTextInfo(MWContext *cx, LO_TextStruct *text, LO_TextInfo *info)
 {
-    int px = host_font_pixels(text->text_attr);
+    Font *f = font_for(text->text_attr);
 
     memset(info, 0, sizeof *info);
-    info->max_width = text_width(text->text_attr, (char *)text->text, text->text_len);
-    info->ascent = (px * 9 + 5) / 10;
-    info->descent = (px * 22 + 50) / 100;
+    info->max_width = font_width(f, (char *)text->text, text->text_len);
+    info->ascent = font_ascent(f);
+    info->descent = font_descent(f);
     info->rbearing = info->max_width;
     return 0;
+}
+
+/* The box around characters start to end, both included. */
+static void GetTextFrame(MWContext *cx, LO_TextStruct *text, int32 start, int32 end, XP_Rect *r)
+{
+    Font *f = font_for(text->text_attr);
+    char *s = (char *)text->text;
+
+    r->left = text->x + text->x_offset + font_width(f, s, start);
+    r->right = r->left + font_width(f, s + start, end - start + 1);
+    r->top = text->y + text->y_offset;
+    r->bottom = r->top + font_ascent(f) + font_descent(f);
 }
 
 /* ---- document window ---- */
@@ -106,57 +82,36 @@ static char *TranslateISOText(MWContext *cx, int charset, char *text)
     return text;
 }
 
-static void GetFormElementInfo(MWContext *cx, LO_FormElementStruct *form)
-{
-    LO_FormElementData *d = form->element_data;
-
-    form->width = 80;
-    form->height = 24;
-    form->baseline = 17;
-    if (d) switch (d->type) {
-      case FORM_TYPE_CHECKBOX:
-      case FORM_TYPE_RADIO:
-	form->width = form->height = 13;
-	form->baseline = 11;
-	break;
-      case FORM_TYPE_TEXT:
-      case FORM_TYPE_PASSWORD:
-	form->width = (d->ele_text.size > 0 ? d->ele_text.size : 20) * 8 + 8;
-	break;
-      case FORM_TYPE_TEXTAREA:
-	form->width = d->ele_textarea.cols * 8 + 24;
-	form->height = d->ele_textarea.rows * 16 + 8;
-	form->baseline = form->height;
-	break;
-      default:;
-    }
-}
-
 static void Message(MWContext *cx, const char *msg)
 {
     if (host_trace && msg)
 	fprintf(stderr, "front end: %s\n", msg);
 }
 
-static long nothing(void) { return 0; }
+/*
+ * A function for every slot that does nothing and returns 0, with the slot's
+ * own signature: WebAssembly stops the program if a call and callee disagree.
+ */
+#define FE_DEFINE(func, returns, args) \
+    static returns no_##func args { return (returns)0; }
+#include "mk_cx_fn.h"
 
 ContextFuncs *host_functions(void)
 {
     static ContextFuncs f;
-    size_t i;
 
-    /* Every slot is a function pointer; default them all to doing nothing. */
-    for (i = 0; i < sizeof f / sizeof(void *); i++)
-	((long (**)(void))&f)[i] = nothing;
+#define FE_DEFINE(func, returns, args) f.func = no_##func;
+#include "mk_cx_fn.h"
     f.GetTextInfo = GetTextInfo;
+    f.GetTextFrame = GetTextFrame;
     f.LayoutNewDocument = LayoutNewDocument;
     f.SetDocDimension = SetDocDimension;
     f.GetDocPosition = GetDocPosition;
     f.SetDocTitle = SetDocTitle;
     f.TranslateISOText = TranslateISOText;
-    f.GetFormElementInfo = GetFormElementInfo;
     f.Progress = Message;
     f.Alert = Message;
+    draw_functions(&f);
     return &f;
 }
 
@@ -203,8 +158,8 @@ void fe_GetProgramDirectory(char *path, int len) { if (len > 0) *path = 0; }
 
 /* ---- frames: layout decides the geometry, the front end opens the window ---- */
 
-typedef struct Frame { struct Frame *next; MWContext *cx; int x, y, w, h; char *url; } Frame;
-static Frame *frames, **frames_end = &frames;
+Frame *host_frames;
+static Frame **frames_end = &host_frames;
 
 MWContext *FE_MakeGridWindow(MWContext *parent, void *hist_list, void *history,
     int32 x, int32 y, int32 w, int32 h, char *url, char *name, int8 scrolling,
@@ -220,17 +175,11 @@ MWContext *FE_MakeGridWindow(MWContext *parent, void *hist_list, void *history,
     cx->is_grid_cell = TRUE;
     cx->grid_parent = parent;
     cx->grid_children = NULL;
+    cx->compositor = NULL;
     cx->doc_id = 0;
     cx->context_id = ++id;
     f->cx = cx; f->x = x; f->y = y; f->w = w; f->h = h;
     f->url = strdup(url ? url : "");
     *frames_end = f; frames_end = &f->next;
     return cx;
-}
-
-void host_print_frames(void)
-{
-    Frame *f;
-    for (f = frames; f; f = f->next)
-	printf("frame     x=%-4d y=%-4d w=%-4d h=%-4d %s\n", f->x, f->y, f->w, f->h, f->url);
 }

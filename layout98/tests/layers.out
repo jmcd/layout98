@@ -1,6 +1,8 @@
-title "Layers"  window 640  document 165x70
-text      x=8    y=8    w=65   h=18   16px "positioned"
-text      x=73   y=8    w=4    h=18   16px " "
-text      x=8    y=44   w=48   h=18   16px "normal "
-text      x=56   y=44   w=70   h=18   16px "inline layer"
-text      x=126  y=44   w=31   h=18   16px " text "
+title "Layers"  window 640  document 350x119
+text      x=8    y=8    w=48   h=19   16px "normal "
+cell      x=56   y=8    w=70   h=19  
+  text      x=56   y=8    w=70   h=19   16px "inline layer"
+text      x=126  y=8    w=31   h=19   16px " text "
+layer 1 at 200,100:
+  cell      x=0    y=0    w=65   h=19  
+    text      x=0    y=0    w=65   h=19   16px "positioned"

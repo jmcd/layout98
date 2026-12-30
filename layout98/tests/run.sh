@@ -1,11 +1,24 @@
 #!/bin/sh
-# usage: tests/run.sh path/to/boxes [update]
+# usage: tests/run.sh build/debug [update]
+# Compares each page's boxes with its .out file and its drawing with its .png.
 cd "$(dirname "$0")/.." || exit 1
 export ASAN_OPTIONS="detect_leaks=0:$ASAN_OPTIONS"
+unset LAYOUT98_FONTS
 bad=0
+new=$1/tests
+mkdir -p "$new" || exit 1
 for t in tests/*.html; do
-    out=${t%.html}.out
-    if [ "$2" = update ]; then "$1" "$t" > "$out" || bad=1; continue; fi
-    if "$1" "$t" 2>&1 | cmp -s - "$out"; then echo "ok   $t"; else echo "FAIL $t"; bad=1; fi
+    n=$(basename "$t" .html)
+    ok=ok
+    "$1/boxes" "$t" > "$new/$n.out" 2>&1 || ok="FAIL (boxes)"
+    "$1/render" "$t" "$new/$n.png" || ok="FAIL (render)"
+    if [ "$ok" = ok ] && [ "$2" = update ]; then
+	cp "$new/$n.out" "$new/$n.png" tests/
+    fi
+    for x in out png; do
+	[ "$ok" != ok ] || cmp -s "$new/$n.$x" "tests/$n.$x" || ok="FAIL (see $new/$n.$x)"
+    done
+    [ "$ok" = ok ] || bad=1
+    echo "$ok $t"
 done
 exit $bad

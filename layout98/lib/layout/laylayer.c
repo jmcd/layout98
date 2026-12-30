@@ -1688,6 +1688,20 @@ lo_CreateCellBackgroundLayer(MWContext *context, LO_CellStruct *cell,
 
     CL_InsertChildByZ(parent_layer, cellbg_layer, Z_CELL_BACKGROUND_LAYER);
 
+    /* layout98: a nested table is finished before the cell around it, so its
+       layers already exist.  Go below them, or this one would hide them. */
+    {
+        CL_Layer *below, *lowest = cellbg_layer;
+
+        while ((below = CL_GetLayerSiblingBelow(lowest)) != NULL &&
+               CL_GetLayerZIndex(below) == Z_CELL_BACKGROUND_LAYER)
+            lowest = below;
+        if (lowest != cellbg_layer) {
+            CL_RemoveChild(parent_layer, cellbg_layer);
+            CL_InsertChild(parent_layer, cellbg_layer, lowest, CL_BELOW);
+        }
+    }
+
     /* Start loading tiled cell backdrop image, if present */
     if (cell->backdrop.url && *cell->backdrop.url) {
         LO_ImageStruct *image;

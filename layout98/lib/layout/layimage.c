@@ -2936,6 +2936,11 @@ lo_ImageObserver(XP_Observable observable, XP_ObservableMsg message,
         break;
 
     case IL_NOT_IN_CACHE:
+        /* layout98: a backdrop shows its colour, not an icon, and its layer
+           must stay the size of the cell. */
+        if (lo_image->image_attr &&
+            (lo_image->image_attr->attrmask & LO_ATTR_BACKDROP))
+            break;
         if (lo_image->lowres_image_req) {
             /* If we already have a lowres image, then use that instead. */
             lo_image->image_req = lo_image->lowres_image_req;

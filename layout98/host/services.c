@@ -10,6 +10,9 @@
 #include <sys/time.h>
 #include "xp.h"
 #include "net.h"
+#include "libimg.h"
+#include "il_icons.h"
+#include "glhist.h"
 #include "libi18n.h"
 #include "intl_csi.h"
 #include "csid.h"
@@ -46,6 +49,28 @@ NET_StreamClass *NET_NewStream(char *name, MKStreamWriteFunc process,
     s->abort = abort;
     s->is_write_ready = ready;
     return s;
+}
+
+/* -1: never visited. */
+int GH_CheckGlobalHistory(char *url) { return -1; }
+
+/*
+ * Images: answer as if automatic loading were switched off, so that layout
+ * makes room for, and draws, its icon and ALT text.
+ */
+IL_ImageReq *IL_GetImage(const char *url, IL_GroupContext *cx, XP_ObserverList observers,
+    IL_IRGB *background, uint32 width, uint32 height, uint32 flags, IL_NetContext *net)
+{
+    IL_MessageData data;
+    int w, h;
+
+    memset(&data, 0, sizeof data);
+    IL_GetIconDimensions(cx, IL_IMAGE_DELAYED, &w, &h);
+    data.icon_number = IL_IMAGE_DELAYED;
+    data.icon_width = w;
+    data.icon_height = h;
+    XP_NotifyObservers(observers, IL_NOT_IN_CACHE, &data);
+    return NULL;
 }
 
 /* ---- characters: one byte each ---- */

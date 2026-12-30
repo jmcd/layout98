@@ -1,0 +1,31 @@
+title "Nested colours"  window 640  document 525x240
+table     x=8    y=8    w=196  h=82  
+cell      x=13   y=13   w=50   h=72  
+  text      x=20   y=39   w=36   h=19   16px "outer "
+cell      x=65   y=13   w=134  h=72  
+  text      x=72   y=20   w=40   h=19   16px "beside"
+  table     x=72   y=39   w=120  h=39  
+  cell      x=75   y=42   w=36   h=33  
+    text      x=77   y=49   w=32   h=19   16px "inner"
+  cell      x=113  y=42   w=76   h=33  
+    table     x=115  y=44   w=72   h=29  
+    cell      x=119  y=48   w=64   h=21  
+      text      x=120  y=49   w=62   h=19   16px "innermost"
+text      x=8    y=109  w=27   h=19   16px "text "
+layer 1 at 200,120:
+  cell      x=0    y=0    w=40   h=19  
+    text      x=0    y=0    w=40   h=19   16px "under "
+layer 2 at 20,30:
+  cell      x=0    y=0    w=67   h=66  
+    text      x=0    y=14   w=35   h=19   16px "child "
+    form      x=35   y=0    w=32   h=47  
+layer 3 at 400,180:
+  cell      x=0    y=0    w=51   h=48  
+    text      x=0    y=0    w=28   h=19   16px "over"
+    table     x=0    y=19   w=51   h=29  
+    cell      x=4    y=23   w=43   h=21  
+      text      x=5    y=24   w=41   h=19   16px "a table"
+layer 4 at 300,20:
+  cell      x=0    y=0    w=225  h=60  
+    text      x=0    y=9    w=47   h=19   16px "hidden "
+    form      x=47   y=0    w=178  h=41  
