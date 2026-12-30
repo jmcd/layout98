@@ -1,6 +1,6 @@
 /*
- * The icons shown in place of images, and those that servers' pages name as
- * internal-gopher-menu and the like.  Made from the GIFs of the same names in
+ * The icons shown in place of images, and those that pages name as
+ * /mc-icons/menu.gif and the like.  Made from the GIFs of the same names in
  * ns/cmd/xfe/icons/images, matched to numbers as ns/cmd/xfe/icons.c does.
  */
 #include "xp.h"

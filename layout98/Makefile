@@ -1,11 +1,13 @@
 # layout98: Netscape's 1998 HTML layout engine, with a stub front end.
 #   make            build/debug/boxes and build/debug/render
-#   make check      build both ways and compare tests/ with the saved results
+#   make check      build both ways and compare tests/ with the saved results; test
+#                   the proxy
 #   make asan       the same programs in build/asan (needs clang)
 #   make web        the WebAssembly page in build/wasm/web (needs Emscripten)
-#   make serve      the same, then serve it at http://localhost:$(PORT)/
+#   make serve      the same, then serve it at http://localhost:$(PORT)/ and fetch
+#                   pages from the Web for it
 #   make check-web  draw tests/ in WebAssembly and compare the pixels, then click
-#                   links and submit forms there; use -j8
+#                   links, submit forms and load files there; use -j8
 CONFIG ?= debug
 PORT   ?= 8098
 # Emscripten's compiler, from PATH or else where emsdk was installed.
@@ -73,9 +75,11 @@ $(OBJ)/%.o: %.c Makefile
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -c -o $@ $<
 debug asan wasm wasm-asan:
 	$(MAKE) CONFIG=$@ all
-check: check-debug check-asan
+check: check-debug check-asan check-proxy
 check-debug check-asan: check-%: %
 	tests/run.sh build/$*
+check-proxy:
+	python3 tests/proxy.py
 web: wasm
 serve: web
 	@python3 serve.py -p $(PORT) build/wasm/web
@@ -83,8 +87,9 @@ check-web: check-wasm check-wasm-asan
 check-wasm check-wasm-asan: check-%: %
 	node tests/web.mjs build/$*/web
 	node tests/interact.mjs build/$*/web
+	node tests/loading.mjs build/$*/web
 clean:
 	rm -rf build
-.PHONY: all js98 debug asan wasm wasm-asan web serve check check-debug check-asan \
+.PHONY: all js98 debug asan wasm wasm-asan web serve check check-debug check-asan check-proxy \
 	check-web check-wasm check-wasm-asan clean
 -include $(OBJS:.o=.d)

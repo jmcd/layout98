@@ -234,14 +234,15 @@ class Proxy(unittest.TestCase):
 class Archive(unittest.TestCase):
     """How it asks the Web Archive, without a network."""
     def setUp(self):
-        self.asked, self.answers = [], {}
+        self.asked, self.answers, self.unknown = [], {}, []
         self.fetcher = serve.Fetcher()
         self.fetcher.once = self.once
 
     def once(self, address, method, body, headers, deadline):
         self.asked.append(address)
         status, to = self.answers.get(address, (200, None))
-        return status, {"Location": to, "Content-Type": "text/html"}, b"old"
+        found = {} if address in self.unknown else {"Memento-Datetime": "then"}
+        return status, {"Location": to, "Content-Type": "text/html", **found}, b"old"
 
     def fetch(self, address, **options):
         return self.fetcher.fetch(address, as_of="19980401", **options)[2]
@@ -263,6 +264,14 @@ class Archive(unittest.TestCase):
             self.assertEqual(self.fetch("http://a.test/d"), "http://b.test/d/")
         self.answers[first] = 301, "/e/"
         self.assertEqual(self.fetch("http://a.test/d"), "http://a.test/e/")
+
+    def test_what_was_missing_then_and_what_is_missing_now(self):
+        address = "https://web.archive.org/web/19980401id_/http://a.test/gone"
+        self.answers[address] = 404, None
+        self.assertEqual(self.fetch("http://a.test/gone"), "http://a.test/gone")
+        self.unknown.append(address)
+        with self.assertRaisesRegex(serve.Refused, "has no copy of http://a.test/gone"):
+            self.fetch("http://a.test/gone")
 
     def test_forms_cannot_go_there(self):
         with self.assertRaisesRegex(serve.Refused, "cannot be sent to the past"):

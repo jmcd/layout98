@@ -1,9 +1,10 @@
 # layout98
 
 Netscape's HTML parser and layout engine from the 1998-03-31 source release,
-with a small front end. `make serve` opens pages in a browser, with the engine
-compiled to WebAssembly: they scroll, links work, forms can be filled in, scripts
-run and style sheets apply. On 64-bit Linux, `render` draws a page to a PNG and
+with a small front end. `make serve` opens pages from the Web in a browser, with the
+engine compiled to WebAssembly: type an address, or choose a year to see a page as the
+Web Archive kept it. Pictures, scripts and style sheets load, links work and forms are
+sent. On 64-bit Linux, `render` draws a page to a PNG and
 `boxes` prints where everything on it lands. Scripts run on `../js98`, Netscape's
 JavaScript engine from the same release.
 
@@ -13,7 +14,7 @@ JavaScript engine from the same release.
     make
     build/debug/render [-w width] [-h height] [-v] tests/simple.html out.png
     build/debug/boxes [-w width] [-a] [-v] tests/simple.html
-    make check        # debug and AddressSanitizer builds
+    make check        # debug and AddressSanitizer builds, and the proxy
 
 The window is 640x480 unless `-w` and `-h` say otherwise, and the picture grows
 to fit the whole page. `-a` also prints line breaks and structural markers; `-v`
@@ -21,18 +22,23 @@ reports each call into a stubbed library.
 
 ## In a browser
 
-Needs [Emscripten](https://emscripten.org/) (7.0.5 was used): `emcc` on the PATH,
+Needs Python 3.9 or later and [Emscripten](https://emscripten.org/) (7.0.5 was used): `emcc` on the PATH,
 or emsdk in `~/.local/lib/emsdk`. `make web` builds `build/wasm/web`, a folder
-that any web server can serve; opening `index.html` as a file does not work.
+that any web server can serve, though pages from the Web need `serve.py`; opening
+`index.html` as a file does not work.
 
-- `web/index.html`: the page. It opens the samples in `web/pages/` and keeps the
-  history. Edit the HTML on the left, or open a file; the page is laid out again
-  when that or the width of the pane changes.
+- `serve.py`: serves that folder, and fetches from the Web for it; see "The proxy".
+- `web/index.html`: the page. It fetches pages and keeps the history. Tick HTML to
+  edit the source; the page is laid out again when that or the width of the pane
+  changes. The samples are in `web/pages/`.
+- `web/loader.js`: gets files through `serve.py`, at most four at a time, and keeps
+  64 MB of them, so that Back and resizing fetch nothing. Reload forgets them.
+- `web/charset.js`: character sets.
 - `web/view.js`, `web/view.css`: shows a page, and passes on the mouse and keyboard.
-- `web/engine.js`: `loadEngine()` gives `open(bytes, {width, height, address, ask})`,
+- `web/engine.js`: `loadEngine()` gives `open(bytes, {width, height, address, ask, files, charset})`,
   which returns a `Page` with its pixels, links and form controls. It also runs in
   node. `ask` answers a script's `alert`, `confirm` and `prompt`; the browser's own
-  dialogs do otherwise.
+  dialogs do otherwise. `files` is where linked files come from.
 - `host/web.c`: the functions it calls in the WebAssembly module.
 
 Layout and the front end keep a page's state in global variables, so every page
@@ -56,8 +62,8 @@ an invisible HTML control that supplies the keyboard, focus, selection, clipboar
 input methods and accessibility; drawing those ourselves would mean writing a text
 editor. Only a text field being edited shows its HTML control, in the same font and
 place. The list that drops from a menu is the browser's. Netscape's own code
-(`LO_SubmitForm`, `NET_AddLOSubmitDataToURLStruct`) builds the request, and the page
-shows it instead of sending it.
+(`LO_SubmitForm`, `NET_AddLOSubmitDataToURLStruct`) builds the request, which goes out
+through the proxy.
 
 **Resizing** opens the page again and puts back what was filled in, as Back does.
 Its scripts then run again from the start, `alert` boxes included, and forget what
@@ -65,8 +71,23 @@ they knew. So do they after each pause in editing the HTML.
 `LO_RelayoutOnResize` is not used: on several pages in `tests/` it draws something
 else than a fresh layout does, even at the same width.
 
-The engine takes one byte per character. The page converts its text to
-Windows-1252, and characters outside that become `?`.
+**Loading.** The HTML goes in whole, and layout stops by itself at a script, style
+sheet or unsized image. `NET_GetURL` in `host/fetch.c` puts each file on a list.
+`Page` takes requests from it, and calls `onFiles` when some have come; the next
+`Page.timers()` hands them over, and layout goes on. `onLoad` waits for the last.
+What is in the cache is handed over inside `open()`, before time starts, so that a
+page whose files are all there always comes out the same.
+
+One case cannot wait: a script that calls `document.write` and needs an answer from a
+layout that itself needs a file. The script is on the stack, so the browser cannot be
+returned to. `Page.fetchNow` then gets that file with a synchronous request, and the
+tab stands still meanwhile.
+
+**Character sets.** The engine takes one byte per character. Pages in a set like that
+(Latin, Cyrillic, Greek and so on) go in unchanged, with a table of what the bytes mean
+(`host_unicode`), and their forms send the same bytes back. Text in any other, such as
+UTF-8 or Shift_JIS, is converted to Windows-1252, and what that lacks becomes `?`;
+their forms are sent in Windows-1252 too.
 
 **Signatures.** WebAssembly stops the program when a call and its callee
 disagree about arguments or result. Calls by name are checked when linking
@@ -76,10 +97,43 @@ only in what a pointer points to, or are cast back before the call.
 
 `make check-web` draws every page in `tests/` through `engine.js` in node and
 compares the pixels with `tests/*.png`, the same files the native build must
-match. `tests/interact.mjs` then clicks links, fills in and submits forms, and
-checks what scripts make of it. Both run twice, the second time with
-AddressSanitizer. `view.js` has no automated test. It was tried in Chromium and
-Firefox, and since scripts came, in Chrome only.
+match; then again with files that come late. `tests/interact.mjs` clicks links, fills in
+and submits forms, and checks what scripts make of it. `tests/loading.mjs` brings files
+one at a time, and tests `loader.js` and `charset.js`. All run twice, the second time with
+AddressSanitizer. None needs the Internet. `index.html` and `view.js` have no automated
+test. They were tried in Chrome, with pages of 1998 to today; `view.js` was tried in
+Firefox before scripts came.
+
+## The proxy
+
+A web page may not read other sites, so `serve.py` fetches for it: `POST /fetch`,
+described at its top. It must not let other web sites reach this computer or its
+network, so it
+
+- listens on 127.0.0.1, and answers only to the names `localhost` and `127.0.0.1`;
+- takes requests only from its own pages, by the `Origin` and `Sec-Fetch-Site` headers;
+- refuses a host if any of its addresses is private, local or this computer's own, and
+  connects to the very address it checked. Every redirect is checked again;
+- sends nothing about you but the address, the page you came from and what a form holds.
+  There are no cookies.
+
+With a year chosen, every address is looked up in the [Web Archive](https://web.archive.org/)
+as of then, and redirects lead back to the original addresses, so the engine never sees the
+archive's. Its copies of a page's files can be years apart, or missing. It refuses
+computers that connect too often; the proxy uses its connections again and leaves the
+archive alone for a minute or more once refused.
+
+`tests/proxy.py`, part of `make check`, runs it against servers of its own.
+
+## Images
+
+`modules/libimg`, `jpeg` and `modules/zlib` are Netscape's: GIF with animation, JPEG, PNG
+and XBM. `host/image.c` gives the library its pixmaps, and the icons for images that are
+missing or broken. The native programs read `file:` addresses from disk and show the
+first picture of an animation.
+
+These decoders are from 1998 and read whatever the Web sends. In the browser they are
+confined to the WebAssembly module; do not give the native programs files you do not trust.
 
 ## Scripts and style sheets
 
@@ -109,9 +163,10 @@ each call from the page, then brings the canvas and the list of controls up to d
 A checkbox or radio button springs back if its `onClick` returns false. A key that a
 script refuses is not typed.
 
-**Timers** stand still while a page loads, and in `boxes` and `render`: only those
-due at once run, so that pictures do not depend on speed. An open page keeps real
-time. `Page.timers()` runs what is due and says when to call it next.
+**Timers** stand still in `boxes` and `render`, and in a browser until `open()` has
+handed over the files that are there already: only those due at once run, so that
+pictures do not depend on speed. After that a page keeps real time, even while it waits
+for files. `Page.timers()` runs what is due and says when to call it next.
 
 **Mistakes** in scripts go to `Page.messages`, which the page shows in a red box.
 Natively they go to stderr, as do dialogs, which count as answered with OK.
@@ -159,10 +214,20 @@ stippled in black and white on pages that set a background.
     ran on into the next element's, `new Option(..., true)` used a variable that was
     never set, growing `select.length` wrote to freed memory, a new selected option
     left the old one selected too, and `routeEvent` could call its own caller.
+    `image.complete` stayed false if a script first looked after the image had loaded.
+  - `layimage.c` also decoded an image with a width in percent at that many pixels, and
+    `laytext.c` took byte 160 for the non-breaking space in every character set.
+  - `libstyle`: a style sheet that could not be read spoiled the next one, and one with
+    a very long comment or address ended the program.
+  - `xp_str.c` read before its tables for characters above 127.
+  - `libimg` overran buffers on damaged GIFs and XBMs and when scaling, garbled scaled
+    images with an alpha channel, and did not survive a damaged PNG. The descriptions for
+    `about:` pages are left out.
 - `host/front.c`: the front end's table, text measurement, frames and timers.
-- `host/draw.c`: page elements, the missing-image icon and the compositor.
+- `host/draw.c`: page elements and the compositor.
+- `host/fetch.c`: the files a page is made of. `host/image.c`, `host/icons.c`: pictures.
 - `host/form.c`: form controls, measured and drawn like Motif's, and their state.
-- `host/event.c`: the mouse, links and submitted forms.
+- `host/event.c`: the mouse, links, submitted forms and `<META HTTP-EQUIV=Refresh>`.
 - `host/script.c`: what `libmocha` stands on: turns, `javascript:` addresses,
   `document.open`, cookies and error messages.
 - `host/canvas.c`: an RGBA pixel buffer with clipping; `host/region.c`: the
@@ -170,33 +235,37 @@ stippled in black and white on pages that set a background.
 - `host/font.c`: text. Measuring and drawing share the same glyphs.
 - `host/page.c`: loads a page. `host/boxes.c` and `host/render.c` are the two
   native programs.
-- `host/services.c`: small versions of the network, history, image, preferences
-  and character-set calls. Latin-1 only.
+- `host/services.c`: small versions of the network, history, preferences and
+  character-set calls. One byte per character.
 - `host/stubs.c`: everything else layout and scripts call. Each function returns 0 and has
   the signature in Netscape's header.
 - `fonts/`: Liberation 2.1.5 Serif, Sans and Mono, the same widths as Times,
   Arial and Courier. SIL Open Font License (`fonts/LICENSE`); a modified copy,
   including a subset, must not be called Liberation. The build records this
   folder's path; set `LAYOUT98_FONTS` to use another.
+- `jpeg/` is based on the work of the Independent JPEG Group (`jpeg/README`); `modules/libimg/png` is libpng 0.95 and `modules/zlib` zlib, each
+  under the licence in its headers.
 - `third_party/`: `stb_truetype.h` 1.28 and `stb_image_write.h` 1.19, public
   domain.
 
 ## What is missing
 
-- **Scripts**: no Java, plug-ins or signed scripts. `<SCRIPT SRC>`, linked and
-  imported style sheets are not fetched. Cookies last only as long as the page.
+- **Scripts**: no Java, plug-ins or signed scripts. `<SCRIPT ARCHIVE>` is
+  not fetched, and `@import` does nothing, as in Netscape's own source. Cookies last only
+  as long as the page and are never sent.
   `window.open` returns null and loads the address in the same window. `onUnload`
-  does not run when leaving, nor `onError` or `onLoad` of images, `onMove` or
-  `onResize`. `history.length` is 0. A script that never ends blocks the tab.
-- **Images are not loaded.** Each is treated as if automatic loading were off, so
-  layout draws its own icon and ALT text. Backgrounds show their colour.
+  does not run when leaving, nor `onMove` or `onResize`. `history.length` is 0. A script
+  that never ends blocks the tab.
+- **Loading**: a page shows only once all of its HTML has come. Passwords (HTTP's own),
+  `ftp:` and `mailto:` do not work. Pages of today load, but mostly fall apart: Netscape 4
+  knows little of their HTML, CSS and scripts.
 - **Frames** are sized but their pages are not loaded; each shows its address.
 - **Layers** are positioned and stacked, but only lightly tested. Form controls
   always sit above them, as they did on Unix.
 - Form control sizes use Motif's defaults and have not been compared with a
   running Netscape.
 - Pages are cut off at 32767 pixels, the compositor's limit.
-- **In the browser**, pages come only from the same server, links cannot be reached
+- **In the browser**, links cannot be reached
   with the keyboard, a link's target window is ignored, visited links look like
   others, and text on the page cannot be selected. The engine runs on the page's
   main thread, so a page that takes long to lay out blocks the tab.

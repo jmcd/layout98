@@ -83,6 +83,15 @@ const tests = {
     assert.equal(field(page), "loaded");
   },
 
+  async "onLoad and onError of a picture"() {
+    const files = new Held({ "a.gif": picture("ball.gif") });
+    const page = await open(`<FORM NAME=f><INPUT NAME=t></FORM><IMG SRC=a.gif WIDTH=9 HEIGHT=9 onLoad="document.f.t.value += 'load '">
+<IMG SRC=no.gif WIDTH=9 HEIGHT=9 onError="document.f.t.value += 'error '">`, files);
+    await files.come(page, "a.gif");
+    await files.come(page, "no.gif");
+    assert.equal(field(page), "load error ");
+  },
+
   async "a picture without a size holds up what follows, then shows"() {
     const files = new Held({ "ball.gif": picture("ball.gif") });
     const page = await open("<BODY BGCOLOR=WHITE><IMG SRC=ball.gif HSPACE=0><FORM><INPUT></FORM>", files);

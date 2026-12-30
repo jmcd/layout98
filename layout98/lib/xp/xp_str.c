@@ -292,6 +292,10 @@ NET_BACat (char **destination,
 		   const char *source, 
 		   size_t source_length)
 {
+    /* layout98: nothing to nothing would free the block and leave NULL */
+    if (source_length == 0 && *destination)
+        return *destination;
+
     if (source) 
 	  {
         if (*destination) 

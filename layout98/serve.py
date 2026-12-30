@@ -223,6 +223,9 @@ class Fetcher:
                 headers["Content-Type"] = type or "application/x-www-form-urlencoded"
             status, answer, content = self.once(url, method, body, headers, deadline)
             to = answer.get("Location")
+            if old and status >= 400 and not answer.get("Memento-Datetime"):
+                raise Refused(f"The Web Archive has no copy of {address}" if status == 404 else
+                              f"The Web Archive could not show {address} (error {status})")
             if status not in (301, 302, 303, 307, 308) or not to:
                 return status, answer.get("Content-Type", ""), address, content
             to = to.strip().encode("latin-1", "replace")
