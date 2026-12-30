@@ -28,7 +28,7 @@ that any web server can serve, though pages from the Web need `serve.py`; openin
 `index.html` as a file does not work.
 
 `.github/workflows/pages.yml` builds, tests and publishes that folder at
-<https://jmcd.github.io/layout98/> after each push to `main`. Under any name but `localhost` and
+<https://jmcd.co/layout98/> after each push to `main`. Under any name but `localhost` and
 `127.0.0.1` there is no `serve.py`, so the page shows `web/pages/noweb.html` in place of the Web.
 
 - `serve.py`: serves that folder, and fetches from the Web for it; see "The proxy".

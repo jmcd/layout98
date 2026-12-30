@@ -10,7 +10,7 @@ fall apart.
 
 ## Try it
 
-**<https://jmcd.github.io/layout98/>** has the engine and its sample pages, and opens HTML
+**<https://jmcd.co/layout98/>** has the engine and its sample pages, and opens HTML
 files from your computer. It cannot load pages from the Web, because browsers do not let one
 site read another and GitHub Pages cannot run the program that gets around that. For those,
 run it yourself.
