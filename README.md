@@ -8,6 +8,13 @@ Images, scripts, style sheets, forms and frames work, inside the toolbars of
 Communicator 4 on Unix. Pages of the 1990s are what it is for: today's load, but mostly
 fall apart.
 
+Four pages from the Web Archive, in the version that runs on your own computer:
+
+| | |
+|---|---|
+| ![Netscape Netcenter in layout98](screenshots/netscape.png) Netscape, 1998 | ![Apple's home page with the first iMac in layout98](screenshots/apple.png) Apple, 1998. The red lines are a complaint from the engine; the page is drawn all the same. |
+| ![Slashdot in layout98](screenshots/slashdot.png) Slashdot, 1998. The archive lacks some of its pictures. | ![The World Wide Web Consortium's home page in layout98](screenshots/w3c.png) The World Wide Web Consortium, 1999 |
+
 ## Try it
 
 **<https://jmcd.co/layout98/>** has the engine and its sample pages, and opens HTML
@@ -38,7 +45,8 @@ Both READMEs mention `ns/`, the original source release. It is not in this repos
 
 Netscape Public License 1.0: see [`LICENSE`](LICENSE). It covers Netscape's code, the changes
 to it, and everything written for this project, including files that have no room for a
-notice, such as tests, sample pages and pictures. [`CHANGES.md`](CHANGES.md) lists what was
+notice, such as tests, sample pages and pictures. The web pages seen in `screenshots/` belong
+to their owners. [`CHANGES.md`](CHANGES.md) lists what was
 changed in Netscape's code, and when.
 
 Some parts come from others and keep their own licences: the fonts, libjpeg, libpng, zlib,
