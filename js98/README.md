@@ -49,6 +49,8 @@ Bugs fixed that were in the original
   `\10` and up were misparsed because of a `-` that should have been `+`.
 - The garbage collector followed stale references to freed objects.
 - `for (k in {...})` could have its object freed while enumerating it.
+- `with (o) p = 1` made a global `p` if `o` makes its properties when first asked,
+  as a browser's objects do.
 - Non-finite years or months indexed outside the days-in-month table.
 
 ## Quirks kept on purpose

@@ -1064,6 +1064,11 @@ js_LookupProperty(JSContext *cx, JSObject *obj, jsval id, JSObject **objp,
 			*objp = pobj;
 			scope = (JSScope *)pobj->map;
 			sym = scope->ops->lookup(cx, scope, id, hash);
+			/* js98: added, or else the loop skips pobj, thinking
+			 * it done, and pobj's resolve is never called: so in
+			 * "with (o) p = 1" a lazily made o.p was missed. */
+			if (!sym)
+			    scope = (JSScope *)obj->map;
 		    }
 		} else {
 		    if (!resolve(cx, obj, js_IdToValue(id)))
