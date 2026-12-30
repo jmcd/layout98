@@ -35,10 +35,11 @@ export class Files {
   constructor(asOf = "") { this.asOf = asOf; }
 
   // A file that is here already, or null.
-  ready({ address }) { return this.#kept.get(bare(address))?.reply ?? null; }
+  ready({ address, kind }) { return kind === "frame" ? null : this.#kept.get(bare(address))?.reply ?? null; }
 
-  // The same file asked for twice is fetched once.
+  // The same file asked for twice is fetched once, but a page for a frame anew.
   fetch(request) {
+    if (request.kind === "frame") return inTurn(() => this.send(request));
     const address = bare(request.address), kept = this.#kept.get(address);
     if (kept) return kept.coming ?? Promise.resolve(kept.reply);
     const coming = inTurn(() => this.ready(request) ?? this.send(request)).then(reply => {

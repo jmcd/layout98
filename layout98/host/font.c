@@ -24,7 +24,9 @@ enum { SERIF, SANS, MONO, FAMILIES };
 typedef struct { int advance, x, y, w, h; uint8 *coverage; } Glyph;
 struct Font {
     struct Font *next;
-    int face, px, ascent, descent;
+    int face, px;
+    Charset *charset;
+    int ascent, descent;
     float scale;
     Glyph *glyph[256];
 };
@@ -58,17 +60,18 @@ static stbtt_fontinfo *load(int face)
     return &faces[face];
 }
 
-static Font *font_at(int face, int px)
+static Font *font_at(int face, int px, Charset *charset)
 {
     static Font *fonts;
     Font *f;
     int up, down, gap;
 
     for (f = fonts; f; f = f->next)
-	if (f->face == face && f->px == px) return f;
+	if (f->face == face && f->px == px && f->charset == charset) return f;
     if (!(f = calloc(1, sizeof *f))) { fprintf(stderr, "out of memory\n"); exit(1); }
     f->face = face;
     f->px = px;
+    f->charset = charset;
     f->scale = stbtt_ScaleForMappingEmToPixels(load(face), px);
     stbtt_GetFontVMetrics(load(face), &up, &down, &gap);
     f->ascent = (int)ceil(up * f->scale - 0.01);
@@ -86,7 +89,7 @@ static Glyph *glyph(Font *f, unsigned char c)
     if (g) return g;
     if (!(g = calloc(1, sizeof *g))) { fprintf(stderr, "out of memory\n"); exit(1); }
     f->glyph[c] = g;
-    u = host_unicode[c];
+    u = f->charset->unicode[c];
     if (u < ' ' || (u >= 0x7F && u < 0xA0)) return g;		/* control characters take no room */
     id = stbtt_FindGlyphIndex(info, u);
     stbtt_GetGlyphHMetrics(info, id, &advance, &lsb);
@@ -142,7 +145,7 @@ Font *font_for(LO_TextAttr *attr)
 
     if (attr->font_face) family = family_named(attr->font_face, family);
     return font_at(family * 4 + bold + (attr->fontmask & LO_FONT_ITALIC ? 2 : 0),
-		   font_pixels(attr));
+		   font_pixels(attr), charset_by_id(attr->charset));
 }
 
 int font_pixels_of(Font *f) { return f->px; }

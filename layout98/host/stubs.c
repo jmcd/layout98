@@ -45,7 +45,6 @@ STUB(XP_List *, cinfo_MasterListPointer, (void))
 STUB_VOID(FE_DestroyWindow, (MWContext *context))
 STUB(XP_Bool, FE_FindCommand, (MWContext *context, char *szName, XP_Bool bCaseSensitve,
     XP_Bool bBackwards, XP_Bool bWrap))
-STUB(void *, FE_FreeGridWindow, (MWContext *context, XP_Bool save_history))
 STUB_VOID(FE_GetWindowOffset, (MWContext *pContext, int32 *sx, int32 *sy))
 STUB(PRBool, FE_HandleEmbedEvent, (MWContext *context, LO_EmbedStruct *embed,
     CL_Event *event))
@@ -57,8 +56,6 @@ STUB_VOID(FE_MochaImageGroupObserver, (XP_Observable observable, XP_ObservableMs
     void *message_data, void *closure))
 STUB_VOID(FE_PrintCommand, (MWContext *context))
 STUB_VOID(FE_ReleaseTextAttrFeData, (MWContext *context, LO_TextAttr *attr))
-STUB_VOID(FE_RestructureGridWindow, (MWContext *context, int32 x, int32 y, int32 width,
-    int32 height))
 STUB_VOID(FE_SetWindowLoading, (MWContext *context, URL_Struct *url,
     Net_GetUrlExitFunc **exit_func))
 STUB_VOID(FE_ShiftImage, (MWContext *context, LO_ImageStruct *lo_image))
@@ -155,7 +152,5 @@ STUB_VOID(SHIST_SetCurrentDocFormListData, (MWContext *context, void *form_data)
 STUB_VOID(SHIST_SetCurrentDocGridData, (MWContext *context, void *grid_data))
 STUB_VOID(XL_DisplayTextImage, (MWContext *cx, int iLocation, LO_ImageStruct *img))
 STUB_VOID(XL_GetTextImage, (LO_ImageStruct *image))
-STUB(MWContext *, XP_FindNamedContextInList, (MWContext *context, char *name))
 STUB(int, XP_GetSecurityStatus, (MWContext *pContext))
-STUB_VOID(XP_InterruptContext, (MWContext *context))
 STUB(time_t, XP_ParseTimeString, (const char *string, XP_Bool default_to_gmt))

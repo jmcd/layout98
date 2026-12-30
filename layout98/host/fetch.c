@@ -1,6 +1,6 @@
 /*
- * The files a page is made of: images, <SCRIPT SRC>, style sheets and
- * <LAYER SRC>.  Netscape's network library was asked with NET_GetURL, sent
+ * The files a page is made of: images, <SCRIPT SRC>, style sheets, <LAYER SRC>
+ * and the first page of each frame.  Netscape's network library was asked with NET_GetURL, sent
  * what came to a stream for its type, and then called back.  So does this, but
  * somebody else does the fetching: in a browser web/engine.js, which takes
  * requests from the list and calls fetch_arrived when it can, and in the
@@ -14,6 +14,7 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
+#include "if.h"			/* within the image library; it has to come first */
 #include "xp.h"
 #include "net.h"
 #include "merrors.h"
@@ -76,6 +77,8 @@ NET_StreamClass *NET_StreamBuilder(FO_Present_Types format, URL_Struct *url, MWC
     if (!text && (!url->content_type || strcmp(url->content_type, TEXT_HTML))) return NULL;
     init.output_func = LO_ProcessTag;
     stream = PA_BeginParseMDL(CLEAR_CACHE_BIT(format), &init, url, cx);
+    if (stream && !strncmp(url->address, "wysiwyg:", 8) && CLEAR_CACHE_BIT(format) == FO_PRESENT)
+	script_writes(cx, stream, 1);
     if (stream && text) stream->put_block(stream, plain, sizeof plain - 1);
     return stream;
 }
@@ -130,12 +133,90 @@ static void start_pour(NET_StreamClass *stream, Fetch *f, char *bytes, int32 len
 
 /* ---- requests ---- */
 
-XP_Bool XP_IsContextBusy(MWContext *cx)
+/* An image that two frames show is fetched once, for whichever of them is left. */
+MWContext *fetch_context(Fetch *f)
+{
+    il_container *ic = f->kind == FETCH_IMAGE ? f->url->fe_data : NULL;
+    return ic && ic->net_cx ? ic->net_cx->cx : f->cx;
+}
+
+Bool NET_AreThereActiveConnectionsForWindow(MWContext *cx)
 {
     Fetch *f;
 
-    for (f = fetches; f; f = f->next) if (!f->url->load_background) return TRUE;
+    for (f = fetches; f; f = f->next)
+	if (!f->url->load_background && fetch_context(f) == cx) return TRUE;
     return FALSE;
+}
+
+/*
+ * onLoad waits for the last file, and in a frameset for its frames'.  Scripts tell
+ * the frame's parent themselves, but only if the frame has had any.
+ */
+void fetch_idle(MWContext *cx)
+{
+    for (; cx && !PANE(cx)->dead && !XP_IsContextBusy(cx); cx = cx->grid_parent)
+	ET_SendLoadEvent(cx, EVENT_XFER_DONE, NULL, NULL, LO_DOCUMENT_LAYER_ID, FALSE);
+}
+
+static Fetch *take(int id)
+{
+    Fetch **p, *f;
+
+    for (p = &fetches; (f = *p) != NULL && f->id != id; p = &f->next) ;
+    if (f) *p = f->next;
+    return f;
+}
+
+int fetch_done(int id)
+{
+    Fetch *f = take(id);
+
+    if (!f) return 0;
+    NET_FreeURLStruct(f->url);		/* only for FETCH_FRAME, which has no done() */
+    free(f);
+    return 1;
+}
+
+/* Nobody wants it any more. */
+static void give_up(Fetch *f)
+{
+    MWContext *cx = fetch_context(f);
+
+    if (!(f = take(f->id))) return;
+    if (f->done) f->done(f->url, MK_INTERRUPTED, cx);
+    else NET_FreeURLStruct(f->url);
+    free(f);
+    fetch_idle(cx);
+}
+
+/* Images are left to come: when the last page that shows one is gone, so is it. */
+int NET_InterruptWindow(MWContext *cx)
+{
+    Fetch *f;
+
+    for (;;) {
+	for (f = fetches; f && (f->kind == FETCH_IMAGE || f->cx != cx); f = f->next) ;
+	if (!f) return 0;
+	give_up(f);
+    }
+}
+
+static int orphan(Fetch *f)
+{
+    if (f->kind == FETCH_IMAGE) return ((il_container *)f->url->fe_data)->state == IC_ABORT_PENDING;
+    return PANE(f->cx)->dead || (f->kind != FETCH_FRAME && f->doc && f->doc != XP_DOCID(f->cx));
+}
+
+void fetch_prune(void)
+{
+    Fetch *f;
+
+    for (;;) {
+	for (f = fetches; f && !orphan(f); f = f->next) ;
+	if (!f) return;
+	give_up(f);
+    }
 }
 
 static int image_type(const char *type)
@@ -172,8 +253,9 @@ static void deliver(Fetch *f, int status, const char *type, const uint8 *bytes, 
       case FETCH_SCRIPT: {
 	jschar *text = malloc((size_t)(len + 1) * sizeof *text);
 	int32 i;
+	const unsigned short *unicode = PANE(f->cx)->charset->unicode;
 
-	for (i = 0; text && i < len; i++) text[i] = host_unicode[(uint8)copy[i]];
+	for (i = 0; text && i < len; i++) text[i] = unicode[(uint8)copy[i]];
 	free(copy);
 	ET_MochaStreamComplete(f->cx, text, text ? len : 0, url->content_type, TRUE);
 	f->done(url, MK_DATA_LOADED, f->cx);
@@ -193,17 +275,16 @@ static void deliver(Fetch *f, int status, const char *type, const uint8 *bytes, 
 
 int fetch_arrived(int id, int status, const char *type, const uint8 *bytes, int32 len)
 {
-    Fetch **p, *f;
+    Fetch *f;
     int background;
 
-    for (p = &fetches; (f = *p) != NULL && f->id != id; p = &f->next) ;
-    if (!f) return 0;
-    *p = f->next;
+    for (f = fetches; f && f->id != id; f = f->next) ;
+    if (!f || f->kind == FETCH_FRAME) return 0;
+    f->cx = fetch_context(f);
+    take(id);
     background = f->url->load_background;
     deliver(f, status, type, bytes, len);
-    /* onLoad waits for the last of them. */
-    if (!background && !XP_IsContextBusy(f->cx))
-	ET_SendLoadEvent(f->cx, EVENT_XFER_DONE, NULL, NULL, LO_DOCUMENT_LAYER_ID, FALSE);
+    if (!background) fetch_idle(f->cx);
     free(f);
     return 1;
 }
@@ -224,10 +305,13 @@ static int from_disk(int id)
     Fetch *f;
     FILE *file = NULL;
     char *bytes = NULL, *path;
+    char *address, lost[] = "<BODY>This page cannot be loaded.\n";
+    MWContext *cx;
     long len = 0;
 
     for (f = fetches; f && f->id != id; f = f->next) ;
     if (!f) return 0;
+    address = strdup(f->url->address);
     path = f->url->address;
     if (!strncmp(path, "file:", 5)) {
 	path += strncmp(path, "file://", 7) ? 5 : 7;
@@ -240,8 +324,13 @@ static int from_disk(int id)
 	}
 	if (file) fclose(file);
     }
-    if (!bytes) fprintf(stderr, "cannot load %s\n", f->url->address);
-    fetch_arrived(f->id, bytes ? 200 : 0, "", (uint8 *)bytes, bytes ? len : 0);
+    if (!bytes) fprintf(stderr, "cannot load %s\n", address);
+    if (f->kind == FETCH_FRAME) {
+	cx = f->cx;
+	fetch_done(id);
+	host_show(cx, address, NULL, bytes ? bytes : lost, bytes ? len : strlen(lost));
+    } else fetch_arrived(id, bytes ? 200 : 0, "", (uint8 *)bytes, bytes ? len : 0);
+    free(address);
     free(bytes);
     return 1;
 }
@@ -264,33 +353,67 @@ int fetch_files(void)
 
 static void refused(void *id) { fetch_arrived((int)(size_t)id, 0, "", NULL, 0); }
 
-int NET_GetURL(URL_Struct *url, FO_Present_Types format, MWContext *cx, Net_GetUrlExitFunc *done)
+static Fetch *ask_for(int kind, URL_Struct *url, FO_Present_Types format, MWContext *cx,
+		      Net_GetUrlExitFunc *done)
 {
     static int last;
     Fetch *f = calloc(1, sizeof *f), **end;
-    int what = CLEAR_CACHE_BIT(format), type = NET_URL_Type(url->address);
-    TimeoutCallbackFunction how = NULL;
 
+    if (!f) { fprintf(stderr, "out of memory\n"); exit(1); }
     f->id = ++last;
-    f->url = url; f->format = format; f->cx = cx; f->done = done;
-    f->kind = what == FO_INTERNAL_IMAGE ? FETCH_IMAGE : what == FO_PRESENT_INLINE ? FETCH_HTML :
+    f->kind = kind; f->url = url; f->format = format; f->cx = cx; f->done = done;
+    f->doc = XP_DOCID(cx);
+    for (end = &fetches; *end; end = &(*end)->next) ;
+    return *end = f;
+}
+
+static void later(Fetch *f, TimeoutCallbackFunction how)
+{
+    f->asked = 1;
+    FE_SetTimeout(how, (void *)(size_t)f->id, 0);
+}
+
+int NET_GetURL(URL_Struct *url, FO_Present_Types format, MWContext *cx, Net_GetUrlExitFunc *done)
+{
+    int what = CLEAR_CACHE_BIT(format), type = NET_URL_Type(url->address);
+    int kind = what == FO_INTERNAL_IMAGE ? FETCH_IMAGE : what == FO_PRESENT_INLINE ? FETCH_HTML :
 	url->content_type && (!strcmp(url->content_type, TEXT_CSS) ||
 			      !strcmp(url->content_type, TEXT_JSSS)) ? FETCH_STYLE : FETCH_SCRIPT;
-    for (end = &fetches; *end; end = &(*end)->next) ;
-    *end = f;
+    Fetch *f = ask_for(kind, url, format, cx, done);
 
-    if (f->kind == FETCH_IMAGE && find_loop(url->address)) how = from_loop;
+    if (kind == FETCH_IMAGE && find_loop(url->address)) later(f, from_loop);
     else if ((type != HTTP_TYPE_URL && type != SECURE_HTTP_TYPE_URL && type != FILE_TYPE_URL) ||
-	     (f->kind != FETCH_IMAGE && what != FO_PRESENT && what != FO_PRESENT_INLINE))
-	how = refused;		/* JAR archives, for one */
-    if (how) {
-	f->asked = 1;
-	FE_SetTimeout(how, (void *)(size_t)f->id, 0);
-    }
+	     (kind != FETCH_IMAGE && what != FO_PRESENT && what != FO_PRESENT_INLINE))
+	later(f, refused);		/* JAR archives, for one */
     return 0;
 }
 
-int NET_InterruptWindow(MWContext *cx) { return 0; }
+/* ---- the first page of a frame ---- */
+
+static void blank(void *id)
+{
+    Fetch *f;
+    MWContext *cx;
+    char *address;
+
+    for (f = fetches; f && f->id != (int)(size_t)id; f = f->next) ;
+    if (!f) return;
+    cx = f->cx;
+    address = strdup(f->url->address);
+    fetch_done(f->id);
+    host_show(cx, address, NULL, "", 0);
+    free(address);
+}
+
+/* Whoever fetches it gives it to host_show, as with any later page, after fetch_done. */
+void fetch_frame(MWContext *cx, const char *address)
+{
+    URL_Struct *url = NET_CreateURLStruct(address, NET_DONT_RELOAD);
+    Fetch *f = ask_for(FETCH_FRAME, url, FO_PRESENT, cx, NULL);
+
+    url->referer = strdup(cx->grid_parent->hist.cur_doc_ptr->address);
+    if (!*address || NET_URL_Type(address) == ABOUT_TYPE_URL) later(f, blank);
+}
 
 /* ---- waiting ---- */
 
@@ -319,7 +442,7 @@ int fetch_wait(MWContext *cx)
 
     if (e && e->type == LO_IMAGE) want = (const char *)e->lo_image.image_url;
     for (f = fetches; f; f = f->next) {
-	if (f->url->load_background) continue;
+	if (f->url->load_background || f->kind == FETCH_FRAME || fetch_context(f) != cx) continue;
 	if (want) {
 	    if (f->kind == FETCH_IMAGE && (!pick || !strcmp(f->url->address, want))) pick = f;
 	} else if (!pick || f->kind != FETCH_IMAGE) pick = f;

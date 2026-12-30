@@ -12,9 +12,21 @@
 #define STBI_WRITE_NO_SIMD
 #include "stb_image_write.h"
 
+/* A page and what is in its frames, onto the page's canvas. */
+static int draw_all(Pane *p)
+{
+    Pane *f;
+
+    if (!host_draw(p)) return 0;
+    for (f = panes; f; f = f->next) if (f->cx->grid_parent == p->cx && !draw_all(f)) return 0;
+    draw_frames(p);
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     MWContext *cx;
+    Canvas *all;
     int c;
 
     while ((c = getopt(argc, argv, "w:h:v")) != -1) {
@@ -26,13 +38,15 @@ int main(int argc, char **argv)
     if (optind != argc - 2 || host_width < 1 || host_height < 1 ||
 	host_width > MAX_SIDE || host_height > MAX_SIDE) {
 usage:	fprintf(stderr, "usage: render [-w width] [-h height] [-v] page.html out.png\n"
-			"  The picture grows past the window (640x480) to fit the whole page.\n"
+			"  The picture grows past the window (640x480) to fit the whole page,\n"
+			"  but not for what is in frames.\n"
 			"  -v  report stubbed calls\n");
 	return 2;
     }
     if (!(cx = host_load(argv[optind]))) return 1;
-    if (!host_draw(cx)) return 1;
-    if (!stbi_write_png(argv[optind + 1], canvas.w, canvas.h, 4, canvas.px, canvas.w * 4)) {
+    if (!draw_all(PANE(cx))) return 1;
+    all = &PANE(cx)->canvas;
+    if (!stbi_write_png(argv[optind + 1], all->w, all->h, 4, all->px, all->w * 4)) {
 	fprintf(stderr, "render: cannot write %s\n", argv[optind + 1]);
 	return 1;
     }

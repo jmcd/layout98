@@ -13,11 +13,17 @@
 #include "net.h"
 #include "libi18n.h"
 #include "lo_ele.h"
+#include "layers.h"
+#include "layout.h"
+#include "libevent.h"
+#include "libimg.h"
 #include "host.h"
+#include "image.h"
 #include "font.h"
 
 int host_trace;
 static char *status;
+MWContext *host_status_from;
 
 void host_note(const char *name)
 {
@@ -54,22 +60,63 @@ static void GetTextFrame(MWContext *cx, LO_TextStruct *text, int32 start, int32 
 /* ---- document window ---- */
 
 int32 host_width = 640, host_height = 480;
-int32 host_doc_width, host_doc_height;
+int host_bar;
 
+int pane_is_frameset(Pane *p) { return p->cx->grid_children && !XP_ListIsEmpty(p->cx->grid_children); }
+
+/*
+ * In a frame, room is kept for scroll bars unless it is to have none, whether or
+ * not they are needed in the end (XFE_LayoutNewDocument).  The window always has
+ * the one down its side, and the one along the bottom takes no room from the page.
+ */
 static void LayoutNewDocument(MWContext *cx, URL_Struct *url, int32 *w, int32 *h,
 			      int32 *mw, int32 *mh)
 {
-    *w = host_width;
-    *h = host_height;
-    if (!*mw) *mw = 8;
-    if (!*mh) *mh = 8;
+    Pane *p = PANE(cx);
+    int frame = cx->is_grid_cell, bar = p->scrolling != LO_SCROLL_NO ? host_bar : 0;
+
+    *w = p->w > bar ? p->w - bar : 1;
+    *h = !frame ? p->h : p->h > bar ? p->h - bar : 1;
+    if (!*mw) *mw = frame ? 7 : 8;
+    if (!*mh) *mh = frame ? 4 : 8;
+    if (*mw > *w / 2 - 1) *mw = *w > 3 ? *w / 2 - 1 : 1;
+    if (*mh > *h / 2 - 1) *mh = *h > 3 ? *h / 2 - 1 : 1;
+    if (p->documents++) {
+	FE_ScrollDocTo(cx, 0, 0, 0);
+	if (cx->title) *cx->title = 0;
+	free(cx->defaultStatus);
+	cx->defaultStatus = NULL;
+	cx->funcs->SetBackgroundColor(cx, LO_DEFAULT_BG_RED, LO_DEFAULT_BG_GREEN, LO_DEFAULT_BG_BLUE);
+    }
 }
 
 static void SetDocDimension(MWContext *cx, int where, int32 w, int32 h)
 {
-    host_doc_width = w;
-    host_doc_height = h;
+    PANE(cx)->doc_width = w;
+    PANE(cx)->doc_height = h;
 }
+
+int pane_bars(Pane *p)
+{
+    int down, along;
+
+    if (!p->cx->is_grid_cell) return host_bar && !pane_is_frameset(p);	/* always there */
+    if (p->scrolling == LO_SCROLL_NO || pane_is_frameset(p)) return 0;
+    if (p->scrolling == LO_SCROLL_YES) return 3;
+    down = p->doc_height > p->h;
+    along = p->doc_width > p->w - down * host_bar;
+    if (along) down = p->doc_height > p->h - host_bar;
+    return down | along << 1;
+}
+
+/* A page is drawn whole, or as big as its window if that is bigger. */
+static int side(int32 doc, int32 window)
+{
+    int n = doc > window ? doc : window;
+    return n > MAX_SIDE ? MAX_SIDE : n < 1 ? 1 : n;
+}
+int pane_width(Pane *p) { return side(pane_is_frameset(p) ? 0 : p->doc_width, p->w - (pane_bars(p) & 1 ? host_bar : 0)); }
+int pane_height(Pane *p) { return side(pane_is_frameset(p) ? 0 : p->doc_height, p->h - (pane_bars(p) & 2 ? host_bar : 0)); }
 
 static void GetDocPosition(MWContext *cx, int where, int32 *x, int32 *y)
 {
@@ -93,6 +140,7 @@ const char *host_status(MWContext *cx)
 {
     static char *shown;
 
+    if (host_status_from && !PANE(host_status_from)->dead) cx = host_status_from;
     free(shown);
     return shown = strdup(status && *status ? status : cx->defaultStatus ? cx->defaultStatus : "");
 }
@@ -102,6 +150,7 @@ static void Progress(MWContext *cx, const char *msg)
 {
     free(status);
     status = msg ? strdup(msg) : NULL;
+    host_status_from = cx;
     if (host_trace && msg) fprintf(stderr, "status: %s\n", msg);
 }
 
@@ -111,23 +160,23 @@ static void Progress(MWContext *cx, const char *msg)
  */
 #ifdef __EMSCRIPTEN__
 #undef __attribute__		/* the old headers empty it, but EM_JS needs it */
-EM_JS(char *, ask, (const char *kind, const char *text, const char *usual), {
-    return Module["ask"] ? Module["ask"](kind, text, usual) : 0;
+EM_JS(char *, ask, (int frame, const char *kind, const char *text, const char *usual), {
+    return Module["ask"] ? Module["ask"](frame, kind, text, usual) : 0;
 });
 #else
-static char *ask(const char *kind, const char *text, const char *usual)
+static char *ask(int frame, const char *kind, const char *text, const char *usual)
 {
     fprintf(stderr, "%s: %s\n", kind, text);
     return strdup(usual);
 }
 #endif
 
-void FE_Alert(MWContext *cx, const char *msg) { free(ask("alert", msg ? msg : "", "")); }
+void FE_Alert(MWContext *cx, const char *msg) { free(ask(PANE(cx)->id, "alert", msg ? msg : "", "")); }
 static void Alert(MWContext *cx, const char *msg) { FE_Alert(cx, msg); }
 
 static Bool Confirm(MWContext *cx, const char *msg)
 {
-    char *answer = ask("confirm", msg ? msg : "", "");
+    char *answer = ask(PANE(cx)->id, "confirm", msg ? msg : "", "");
 
     free(answer);
     return answer != NULL;
@@ -135,7 +184,7 @@ static Bool Confirm(MWContext *cx, const char *msg)
 
 static char *Prompt(MWContext *cx, const char *msg, const char *usual)
 {
-    return ask("prompt", msg ? msg : "", usual ? usual : "");
+    return ask(PANE(cx)->id, "prompt", msg ? msg : "", usual ? usual : "");
 }
 
 /*
@@ -246,34 +295,121 @@ int host_next_timer(void)
     return !timers ? -1 : timers->due > now ? timers->due - now : 0;
 }
 
-void FE_GetFullWindowSize(MWContext *cx, int32 *w, int32 *h) { *w = host_width; *h = host_height; }
+void FE_GetFullWindowSize(MWContext *cx, int32 *w, int32 *h) { *w = PANE(cx)->w; *h = PANE(cx)->h; }
 void FE_GetEdgeMinSize(MWContext *cx, int32 *size) { *size = 5; }
 void fe_GetProgramDirectory(char *path, int len) { if (len > 0) *path = 0; }
 
-/* ---- frames: layout decides the geometry, the front end opens the window ---- */
+/* ---- the window, and frames: layout decides the geometry and we open them ---- */
 
-Frame *host_frames;
-static Frame **frames_end = &host_frames;
+Pane *panes;
+
+Pane *pane_new(MWContext *parent)
+{
+    static int last;
+    Pane *p = calloc(1, sizeof *p), **end;
+    MWContext *cx = XP_NewContext();
+
+    if (!p || !cx) { fprintf(stderr, "out of memory\n"); exit(1); }
+    cx->type = MWContextBrowser;
+    cx->funcs = host_functions();
+    cx->convertPixX = cx->convertPixY = 1;
+    cx->XpixelsPerPoint = cx->YpixelsPerPoint = 96.0 / 72;
+    cx->fontScalingPercentage = 1.0;
+    cx->grid_parent = parent;
+    cx->is_grid_cell = parent != NULL;
+    cx->fe.data = (struct fe_ContextData *)p;
+    p->cx = cx;
+    p->id = ++last;
+    p->index = parent ? XP_ListCount(parent->grid_children) : 0;
+    p->charset = parent ? PANE(parent)->charset : host_charset(NULL);
+    cx->INTL_CSIInfo = (INTL_CharSetInfo)p->charset;
+    p->drawn_doc = -1;
+    p->background.red = LO_DEFAULT_BG_RED;
+    p->background.green = LO_DEFAULT_BG_GREEN;
+    p->background.blue = LO_DEFAULT_BG_BLUE;
+    XP_AddContextToList(cx);
+    for (end = &panes; *end; end = &(*end)->next) ;
+    return *end = p;
+}
+
+/* Within the cell that layout gives it, a frame has a border, unless its edges are off. */
+static void set_place(Pane *p, int32 x, int32 y, int32 w, int32 h)
+{
+    int b = p->border;
+
+    p->x = x + b; p->y = y + b;
+    p->w = w > 2 * b ? w - 2 * b : 1;
+    p->h = h > 2 * b ? h - 2 * b : 1;
+}
 
 MWContext *FE_MakeGridWindow(MWContext *parent, void *hist_list, void *history,
     int32 x, int32 y, int32 w, int32 h, char *url, char *name, int8 scrolling,
     NET_ReloadMethod reload, Bool no_edge)
 {
-    static int id = 1;
-    Frame *f = calloc(1, sizeof *f);
-    MWContext *cx = calloc(1, sizeof *cx);
+    Pane *p = pane_new(parent);
+    MWContext *cx = p->cx;
 
-    *cx = *parent;
     cx->name = name ? strdup(name) : NULL;
-    cx->title = NULL;
-    cx->is_grid_cell = TRUE;
-    cx->grid_parent = parent;
-    cx->grid_children = NULL;
-    cx->compositor = NULL;
-    cx->doc_id = 0;
-    cx->context_id = ++id;
-    f->cx = cx; f->x = x; f->y = y; f->w = w; f->h = h;
-    f->url = strdup(url ? url : "");
-    *frames_end = f; frames_end = &f->next;
+    cx->forceJSEnabled = parent->forceJSEnabled;
+    p->border = no_edge ? 0 : 2;
+    p->scrolling = scrolling;
+    p->first = strdup(url ? url : "");
+    set_place(p, x, y, w, h);
+    image_start(cx);
+    draw_start(cx);
+    script_start(cx, p->first);
+    if (NET_URL_Type(p->first) == MOCHA_TYPE_URL) {
+	URL_Struct *script = NET_CreateURLStruct(p->first, NET_DONT_RELOAD);
+	script_url(parent, script, cx);
+	NET_FreeURLStruct(script);
+    } else fetch_frame(cx, p->first);
     return cx;
+}
+
+/* An edge was dragged.  Its document is laid out again by whoever has the HTML. */
+void FE_RestructureGridWindow(MWContext *cx, int32 x, int32 y, int32 w, int32 h)
+{
+    Pane *p = cx ? PANE(cx) : NULL;
+    int was_w, was_h;
+
+    if (!p) return;
+    was_w = p->w; was_h = p->h;
+    set_place(p, x, y, w, h);
+    if (p->w != was_w || p->h != was_h) p->resized = 1;
+    PANE(cx->grid_parent)->drawn_doc = -1;	/* for the borders */
+}
+
+/* Scripts are done with it.  See Pane for why it is not freed. */
+static void destroyed(void *data)
+{
+    MWContext *cx = data;
+
+    if (cx->compositor) CL_DestroyCompositor(cx->compositor);
+    cx->compositor = NULL;
+}
+
+/* fe_DestroyContext.  The browser around us has the history, so there is none to return. */
+void *FE_FreeGridWindow(MWContext *cx, XP_Bool save_history)
+{
+    Pane *p, **at;
+
+    if (!cx || !cx->is_grid_cell || PANE(cx)->dead) return NULL;
+    p = PANE(cx);
+    p->dead = 1;
+    XP_InterruptContext(cx);
+    event_forget(cx);
+    script_wrote_nothing(cx);
+    LO_DiscardDocument(cx);
+    IL_DestroyGroupContext(cx->img_cx);
+    cx->img_cx = NULL;
+    draw_end(p);
+    free(p->controls); free(p->infos);
+    p->controls = NULL; p->infos = NULL; p->control_count = 0;
+    if (p->request) NET_FreeURLStruct(p->request);
+    p->request = NULL;
+    for (at = &panes; *at; at = &(*at)->next)
+	if (*at == p) { *at = p->next; break; }
+    XP_RemoveContextFromList(cx);
+    ET_RemoveWindowContext(cx, destroyed, cx);
+    return NULL;
 }

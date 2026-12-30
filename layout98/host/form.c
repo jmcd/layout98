@@ -730,19 +730,21 @@ int form_key(MWContext *cx, LO_FormElementStruct *form, int32 type, int which, i
 /* ---- what scripts do to a control ---- */
 
 LO_FormElementStruct *form_wanted;
+MWContext *form_wanted_in;
 int form_wants;
 
-static void want(LO_Element *e, int what)
+static void want(MWContext *cx, LO_Element *e, int what)
 {
     if (!e || e->type != LO_FORM_ELE) return;
     form_wanted = &e->lo_form;
+    form_wanted_in = cx;
     form_wants = what;
 }
 
 /* The page around the engine has the keyboard, so ask it.  It then sends the event. */
-void FE_FocusInputElement(MWContext *cx, LO_Element *e) { want(e, FORM_FOCUS); }
-void FE_BlurInputElement(MWContext *cx, LO_Element *e) { want(e, FORM_BLUR); }
-void FE_SelectInputElement(MWContext *cx, LO_Element *e) { want(e, FORM_SELECT); }
+void FE_FocusInputElement(MWContext *cx, LO_Element *e) { want(cx, e, FORM_FOCUS); }
+void FE_BlurInputElement(MWContext *cx, LO_Element *e) { want(cx, e, FORM_BLUR); }
+void FE_SelectInputElement(MWContext *cx, LO_Element *e) { want(cx, e, FORM_SELECT); }
 
 void FE_ChangeInputElement(MWContext *cx, LO_Element *e)
 {

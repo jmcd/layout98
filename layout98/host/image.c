@@ -28,9 +28,9 @@ static IL_ColorSpace *pixels(void)
 void image_background(MWContext *cx)
 {
     if (!cx->transparent_pixel) cx->transparent_pixel = calloc(1, sizeof *cx->transparent_pixel);
-    cx->transparent_pixel->red = draw_background.red;
-    cx->transparent_pixel->green = draw_background.green;
-    cx->transparent_pixel->blue = draw_background.blue;
+    cx->transparent_pixel->red = PANE(cx)->background.red;
+    cx->transparent_pixel->green = PANE(cx)->background.green;
+    cx->transparent_pixel->blue = PANE(cx)->background.blue;
 }
 
 void image_start(MWContext *cx)

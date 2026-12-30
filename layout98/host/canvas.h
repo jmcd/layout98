@@ -11,9 +11,9 @@
 #include "lo_ele.h"
 
 typedef struct { int w, h; uint8 *px; } Canvas;		/* RGBA rows, top first */
-extern Canvas canvas;
+extern Canvas *canvas;				/* what the rest draw on */
 
-extern int  canvas_resize(int w, int h);		/* 0 if out of memory */
+extern int  canvas_resize(Canvas *c, int w, int h);	/* 0 if out of memory */
 extern void canvas_clip(FE_Region region);		/* NULL for none */
 extern const XP_Rect *canvas_window(const XP_Rect *r);	/* returns the old one */
 

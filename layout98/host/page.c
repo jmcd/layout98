@@ -1,13 +1,13 @@
 /*
- * Load a page: parse it, lay it out, and leave the result in the returned
- * context's document state.  One page per run: layout and the front end keep
- * their state in globals.
+ * Load a page: parse it, lay it out, and leave the result in its context's
+ * document state.  One window per run, whose frames have contexts of their own.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "xp.h"
 #include "net.h"
+#include "merrors.h"
 #include "pa_parse.h"
 #include "layout.h"
 #include "libi18n.h"
@@ -38,58 +38,79 @@ void host_settle(MWContext *cx)
     for (tries = 0; tries < 10000 && host_run_timers(10); tries++) script_run();
 }
 
-static void check_stuck(MWContext *cx)
+static void check_stuck(void)
 {
-    lo_TopState *top = lo_FetchTopState(cx->doc_id);
+    lo_TopState *top;
+    Pane *p;
 
-    if (top && top->layout_blocking_element && !fetches)
-	fprintf(stderr, "layout is stuck waiting on a %s\n",
-		host_type_name(top->layout_blocking_element->type));
+    for (p = panes; p && !fetches; p = p->next)
+	if ((top = lo_FetchTopState(p->cx->doc_id)) != NULL && top->layout_blocking_element)
+	    fprintf(stderr, "layout is stuck waiting on a %s\n",
+		    host_type_name(top->layout_blocking_element->type));
 }
 
 #define CHUNK 4096		/* the network delivered pages in pieces */
 
-MWContext *host_load_html(const char *address, const char *html, size_t len)
+int host_show(MWContext *cx, const char *address, Charset *charset, const char *html, size_t len)
 {
     PA_InitData init;
-    MWContext *cx = calloc(1, sizeof *cx);
     URL_Struct *url;
     NET_StreamClass *stream;
-    lo_TopState *top;
     char buf[CHUNK];		/* the parser may write to what it is given */
     size_t n;
+    int ok = 1;
 
-    cx->type = MWContextBrowser;
-    cx->funcs = host_functions();
-    cx->convertPixX = cx->convertPixY = 1;
-    cx->XpixelsPerPoint = cx->YpixelsPerPoint = 96.0 / 72;
-    cx->fontScalingPercentage = 1.0;
-    cx->context_id = 1;
-    image_start(cx);
-    draw_start(cx);
+    /* What the document there was still waiting for. */
+    XP_InterruptContext(cx);
+    event_forget(cx);
+    script_wrote_nothing(cx);
     script_start(cx, address);
+    if (charset) {
+	PANE(cx)->charset = charset;
+	cx->INTL_CSIInfo = (INTL_CharSetInfo)charset;
+    }
 
+    if (!len) { html = "<HTML>\n"; len = strlen(html); }	/* or there would be no document */
     url = NET_CreateURLStruct(address, NET_DONT_RELOAD);
     url->content_type = strdup("text/html");
     init.output_func = LO_ProcessTag;
     stream = PA_BeginParseMDL(FO_PRESENT, &init, url, cx);
-    if (!stream) { fprintf(stderr, "%s: parser would not start\n", address); return NULL; }
+    if (!stream) { fprintf(stderr, "%s: parser would not start\n", address); return 0; }
 
-    for (; len > 0; html += n, len -= n) {
+    for (; ok && len > 0 && !PANE(cx)->dead; html += n, len -= n) {
 	n = len < CHUNK ? len : CHUNK;
 	memcpy(buf, html, n);
-	if (stream->put_block(stream, buf, n) < 0) {
-	    fprintf(stderr, "%s: parser reported an error\n", address);
-	    return NULL;
-	}
-	host_settle(cx);
+	ok = stream->put_block(stream, buf, n) >= 0;
+	if (ok) host_settle(cx);
     }
-    stream->complete(stream);
+    if (PANE(cx)->dead) return 0;	/* by a script in it */
+    if (ok) stream->complete(stream);
+    else {
+	fprintf(stderr, "%s: parser reported an error\n", address);
+	stream->abort(stream, MK_INTERRUPTED);
+    }
     host_settle(cx);
+    fetch_idle(cx);
+    host_settle(cx);
+    return ok;
+}
+
+MWContext *host_load_html(const char *address, Charset *charset, const char *html, size_t len)
+{
+    Pane *p = pane_new(NULL);
+    MWContext *cx = p->cx;
+    lo_TopState *top;
+
+    p->w = host_width;
+    p->h = host_height;
+    p->scrolling = LO_SCROLL_AUTO;
+    image_start(cx);
+    draw_start(cx);
+    if (!host_show(cx, address, charset, html, len)) return NULL;
 #ifndef __EMSCRIPTEN__
     while (fetch_files()) host_settle(cx);	/* web/engine.js does this in a browser */
 #endif
-    check_stuck(cx);
+    check_stuck();
 
     top = lo_FetchTopState(cx->doc_id);
     if (!top || !top->doc_state) { fprintf(stderr, "%s: no document\n", address); return NULL; }
@@ -118,28 +139,17 @@ MWContext *host_load(const char *path)
     if (ferror(f)) { perror(path); free(html); fclose(f); return NULL; }
     fclose(f);
     snprintf(address, sizeof address, "file:%s", path);
-    cx = host_load_html(address, html, len);
+    cx = host_load_html(address, NULL, html, len);
     free(html);
     return cx;
 }
 
-/* The size to draw at: the document's, or the window's if that is bigger. */
-static int side(int32 doc, int32 window)
+int host_draw(Pane *p)
 {
-    int n = doc > window ? doc : window;
-    return n > MAX_SIDE ? MAX_SIDE : n;
-}
-int host_canvas_width(void) { return side(host_doc_width, host_width); }
-int host_canvas_height(void) { return side(host_doc_height, host_height); }
-
-int host_draw(MWContext *cx)
-{
-    int w = host_canvas_width(), h = host_canvas_height();
-
-    if (host_doc_width > MAX_SIDE || host_doc_height > MAX_SIDE)
+    if (!pane_is_frameset(p) && (p->doc_width > MAX_SIDE || p->doc_height > MAX_SIDE))
 	fprintf(stderr, "page is %dx%d; drawing only the first %d pixels\n",
-		(int)host_doc_width, (int)host_doc_height, MAX_SIDE);
-    if (draw_page(cx, w, h)) return 1;
+		(int)p->doc_width, (int)p->doc_height, MAX_SIDE);
+    if (draw_page(p, pane_width(p), pane_height(p))) return 1;
     fprintf(stderr, "out of memory\n");
     return 0;
 }

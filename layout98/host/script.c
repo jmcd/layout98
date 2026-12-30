@@ -48,8 +48,7 @@ extern QueueStackElement *et_TopQueue;
 
 /* ---- whose turn it is ---- */
 
-static MWContext *script_page;
-
+static int waiting;		/* a script is on the stack, so no other can run */
 static char threads[2];
 #define MOZILLA ((PRThread *)&threads[0])
 #define SCRIPTS ((PRThread *)&threads[1])
@@ -190,7 +189,9 @@ PRStatus PR_Wait(PRMonitor *mon, PRIntervalTime ticks)
     if (running == SCRIPTS) {
 	if (run_mozilla()) return PR_SUCCESS;
 	running = MOZILLA;
-	ticks = host_run_timers(1) || fetch_wait(script_page);
+	waiting++;
+	ticks = host_run_timers(1) || (et_TopQueue && fetch_wait(et_TopQueue->context));
+	waiting--;
 	running = SCRIPTS;
 	if (ticks) return PR_SUCCESS;
 	if (et_TopQueue && et_TopQueue->down) {
@@ -210,7 +211,7 @@ void script_run(void)
 {
     int did;
 
-    if (running != MOZILLA || !mozilla_event_queue) return;
+    if (running != MOZILLA || waiting || !mozilla_event_queue) return;
     do {
 	while (run_mozilla()) ;
 	running = SCRIPTS;
@@ -223,11 +224,11 @@ void script_start(MWContext *cx, const char *address)
 {
     History_entry *entry = calloc(1, sizeof *entry);
 
-    script_page = cx;
     /* Scripts take their origin, and their document's address, from here. */
     entry->address = strdup(address);
     entry->title = strdup("");
     entry->ref_count = 1;
+    SHIST_FreeHistoryEntry(cx, cx->hist.cur_doc_ptr);
     cx->hist.cur_doc_ptr = entry;
     cx->hist.cur_doc = 1;
 
@@ -237,12 +238,63 @@ void script_start(MWContext *cx, const char *address)
     lm_wait_for_events(NULL);
 }
 
+/*
+ * ---- documents that scripts write ----
+ *
+ * Netscape kept them in its cache, so that going back to one, or changing the size
+ * of its window, showed it again.  That was the document as its scripts had left
+ * it, without them.  This keeps what was written, scripts and all, but not what
+ * those write in turn as they run.
+ */
+static int write_and_keep(NET_StreamClass *stream, const char *text, int32 len)
+{
+    MWContext *cx = stream->window_id;
+    Pane *p = PANE(cx);
+    lo_TopState *top = lo_FetchTopState(cx->doc_id);
+    char *bigger;
+
+    if ((!top || top->input_write_level <= p->write_level) &&
+	(len < 11 || strncmp(text, "<" PT_NSCP_OPEN ">", 11))) {
+	if (p->written_len + len > p->written_max) {
+	    p->written_max = (p->written_len + len) * 2;
+	    if ((bigger = realloc(p->written, p->written_max)) == NULL) {
+		fprintf(stderr, "out of memory\n");
+		exit(1);
+	    }
+	    p->written = bigger;
+	}
+	memcpy(p->written + p->written_len, text, len);
+	p->written_len += len;
+    }
+    return p->write(stream, text, len);
+}
+
+void script_wrote_nothing(MWContext *cx)
+{
+    Pane *p = PANE(cx);
+
+    free(p->written);
+    p->written = NULL;
+    p->written_len = p->written_max = 0;
+}
+
+void script_writes(MWContext *cx, NET_StreamClass *stream, int level)
+{
+    Pane *p = PANE(cx);
+
+    script_wrote_nothing(cx);
+    p->write = stream->put_block;
+    p->write_level = level;
+    stream->window_id = cx;
+    stream->put_block = write_and_keep;
+}
+
 /* ---- javascript: addresses ---- */
 
 /* The value of the script, if it has one, is a new document. */
 static void url_done(void *data, char *str, size_t len, char *wysiwyg_url, char *base_href, Bool valid)
 {
-    static char open_tag[] = "<" PT_NSCP_OPEN ">", plain[] = "<PLAINTEXT>";
+    static char open_tag[] = "<" PT_NSCP_OPEN ">", plain[] = "<PLAINTEXT>", newline[] = "\n";
     MWContext *cx = data;
     NET_StreamClass *stream;
     URL_Struct *url;
@@ -251,11 +303,12 @@ static void url_done(void *data, char *str, size_t len, char *wysiwyg_url, char 
     url = NET_CreateURLStruct(wysiwyg_url, NET_DONT_RELOAD);
     url->content_type = strdup(TEXT_HTML);
     if ((stream = NET_StreamBuilder(FO_PRESENT, url, cx)) != NULL) {
+	PANE(cx)->write_level = 0;		/* as this is not document.write */
 	stream->put_block(stream, open_tag, sizeof open_tag - 1);
 	if (*str != '<') stream->put_block(stream, plain, sizeof plain - 1);
 	else if (base_href) stream->put_block(stream, base_href, strlen(base_href));
 	stream->put_block(stream, str, len);
-	stream->put_block(stream, "\n", 1);	/* so that the parser flushes it */
+	stream->put_block(stream, newline, 1);	/* so that the parser flushes it */
 	stream->complete(stream);
     }
     NET_FreeURLStruct(url);
@@ -264,7 +317,7 @@ static void url_done(void *data, char *str, size_t len, char *wysiwyg_url, char 
     XP_FREEIF(base_href);
 }
 
-void script_url(MWContext *cx, URL_Struct *url)
+void script_url(MWContext *cx, URL_Struct *url, MWContext *to)
 {
     History_entry *entry = SHIST_GetCurrent(&cx->hist);
     ETEvalStuff *stuff = XP_NEW_ZAP(ETEvalStuff);
@@ -273,10 +326,10 @@ void script_url(MWContext *cx, URL_Struct *url)
     NET_UnEscape(what);
     stuff->len = strlen(what);
     stuff->want_result = JS_TRUE;
-    stuff->data = cx;
+    stuff->data = to;
     stuff->version = JSVERSION_UNKNOWN;
     stuff->principals = LM_NewJSPrincipals(NULL, NULL, entry->address);
-    ET_EvaluateScript(cx, what, stuff, url_done);
+    ET_EvaluateScript(to, what, stuff, url_done);
 }
 
 /* An error report is HTML for a window of its own; make it text. */
@@ -332,16 +385,17 @@ URL_Struct *SHIST_CreateURLStructFromHistoryEntry(MWContext *cx, History_entry *
 void FE_BackCommand(MWContext *cx) { host_go = -1; }
 void FE_ForwardCommand(MWContext *cx) { host_go = 1; }
 
-/* ---- text: one byte each, see host_unicode ---- */
+/* ---- text: one byte each, see Charset ---- */
 
 uint32 INTL_UnicodeToStrLen(INTL_Encoding_ID enc, INTL_Unicode *u, uint32 n) { return n + 1; }
 uint32 INTL_TextToUnicodeLen(INTL_Encoding_ID enc, unsigned char *s, uint32 n) { return n + 1; }
 uint32 INTL_StrToUnicodeLen(INTL_Encoding_ID enc, unsigned char *s) { return strlen((char *)s) + 1; }
 uint32 INTL_TextToUnicode(INTL_Encoding_ID enc, unsigned char *s, uint32 n, INTL_Unicode *u, uint32 max)
 {
+    const unsigned short *unicode = charset_by_id(enc)->unicode;
     uint32 i;
 
-    for (i = 0; i < n && i < max; i++) u[i] = host_unicode[s[i]];
+    for (i = 0; i < n && i < max; i++) u[i] = unicode[s[i]];
     if (i < max) u[i] = 0;
     return i;
 }
@@ -414,7 +468,6 @@ JSClass *lm_java_clasp;
 JSObject *lm_DefineCrypto(MochaDecoder *d) { return d->window_object; }
 JSObject *lm_DefinePkcs11(MochaDecoder *d) { return d->window_object; }
 JSObject *lm_DefineHardware(MochaDecoder *d, JSObject *parent) { return d->window_object; }
-Bool XP_IsContextInList(MWContext *cx) { return cx != NULL; }
 XP_Bool NET_IsLocalFileURL(char *address) { return NET_URL_Type(address) == FILE_TYPE_URL; }
 
 int PREF_GetConfigContext(JSContext **cx) { *cx = NULL; return -1; }

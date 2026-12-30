@@ -1,1 +1,26 @@
-<HTML><HEAD><TITLE>Frames</TITLE></HEAD><FRAMESET COLS="150,*"><FRAME SRC="nav.html"><FRAME SRC="main.html"></FRAMESET><NOFRAMES><BODY>no</BODY></NOFRAMES></HTML>
+<HTML><HEAD><TITLE>Frames</TITLE>
+<SCRIPT>
+var order = " ";
+function say(who) { order += who + " "; }
+function made() { return "<BODY BGCOLOR=#ccffcc>Made by a function of the parent.</BODY>"; }
+function done() {
+  say("top");
+  var d = frames["blank"].document;
+  d.open();
+  d.write("<BODY BGCOLOR=#ffffcc>" + (/ one .*main top $/.test(order) && / other .*main /.test(order) ? "Loaded in order" : order) + "<BR>");
+  d.write("<SCR" + "IPT>document.write('frame ' + self.name + ' of ' + parent.frames.length)</SCR" + "IPT>");
+  d.close();
+}
+</SCRIPT></HEAD>
+<FRAMESET COLS="150,*" ONLOAD="done()">
+  <FRAME SRC="files/frames/nav.html" NAME=nav SCROLLING=NO NORESIZE>
+  <FRAMESET ROWS="60%,*">
+    <FRAME SRC="files/frames/main.html" NAME=main MARGINWIDTH=30 MARGINHEIGHT=20>
+    <FRAMESET COLS="*,*,*" FRAMEBORDER=NO BORDER=0>
+      <FRAME SRC="about:blank" NAME=blank>
+      <FRAME SRC="javascript:parent.made()" NAME=made>
+      <FRAME SRC="files/frames/none.html" NAME=lost>
+    </FRAMESET>
+  </FRAMESET>
+</FRAMESET>
+<NOFRAMES><BODY>no</BODY></NOFRAMES></HTML>

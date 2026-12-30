@@ -5,8 +5,8 @@
  *
  * A mouse event goes to the compositor, which picks the layer under it and
  * calls layout, which offers it to scripts and passes it to
- * FE_HandleLayerEvent.  What comes out is host_link, the address under the
- * mouse, and host_request, the page to load next.
+ * FE_HandleLayerEvent.  What comes out is the address under the mouse and the page
+ * to load next, in the Pane of the frame that is to have it.
  *
  * ET_SendEvent only posts an event.  The function given to it hears what the
  * script said when script_run is next called, and by then the document may be
@@ -22,55 +22,72 @@
 #include "libevent.h"
 #include "host.h"
 
-const char *host_link;
-URL_Struct *host_request;
-int host_request_is_form, host_request_replaces;
 int host_go;
-int host_scroll[2], host_scrolled;
 
-/* The link under the mouse, as of the last move. */
-typedef struct { LO_AnchorData *anchor; int32 x, y, docx, docy, layer; } Spot;
-static Spot over, was_over;
-
-static int32 seen_doc;		/* the document that these are about */
-static LO_Element *armed;	/* the link the button went down on */
-static int lit;			/* and whether it shows its active colour */
-
-int FE_GetURL(MWContext *cx, URL_Struct *url)
+/*
+ * Netscape's rules for which frame a page goes into, looked up when it is asked
+ * for.  There are no other windows, so for a target that is not there it is the
+ * whole window, and window_target says what its name was.  NULL if there is
+ * nothing to load.
+ */
+static Pane *go_to(MWContext *cx, URL_Struct *url)
 {
+    MWContext *to = cx;
+    Pane *p;
     int replace = 0;
 
-    if (NET_URL_Type(url->address) == MOCHA_TYPE_URL) {
-	script_url(cx, url);
-	NET_FreeURLStruct(url);
-	return 0;
+    if (PANE(cx)->dead) { NET_FreeURLStruct(url); return NULL; }
+    if (!url->referer) url->referer = strdup(cx->hist.cur_doc_ptr->address);
+    if (url->window_target && *url->window_target) {
+	to = XP_FindNamedContextInList(cx, url->window_target);
+	if (to) { free(url->window_target); url->window_target = NULL; }
+	else to = XP_GetNonGridContext(cx);
     }
-    if (cx->hist.cur_doc_ptr->replace) {	/* location.replace */
-	cx->hist.cur_doc_ptr->replace = FALSE;
+    if (NET_URL_Type(url->address) == MOCHA_TYPE_URL) {
+	script_url(cx, url, url->window_target ? cx : to);
+	NET_FreeURLStruct(url);
+	return NULL;
+    }
+    if (to->hist.cur_doc_ptr->replace) {	/* location.replace */
+	to->hist.cur_doc_ptr->replace = FALSE;
 	replace = 1;
     } else if (url->history_num) {		/* another place in the browser's history */
 	host_go = url->history_num;
 	NET_FreeURLStruct(url);
-	return 0;
+	return NULL;
     }
-    if (host_request) NET_FreeURLStruct(host_request);
-    host_request = url;
-    host_request_is_form = 0;
-    host_request_replaces = replace;
-    return 0;
+    p = PANE(to);
+    if (p->request) NET_FreeURLStruct(p->request);
+    p->request = url;
+    p->request_is_form = 0;
+    p->request_replaces = replace;
+    return p;
 }
+
+int FE_GetURL(MWContext *cx, URL_Struct *url) { go_to(cx, url); return 0; }
 
 /* ---- <META HTTP-EQUIV=Refresh CONTENT="seconds; URL=address"> ---- */
 
-static MWContext *refresh_page;
-
 static void refresh(void *data)
 {
-    URL_Struct *url = NET_CreateURLStruct(data, NET_NORMAL_RELOAD);
+    Pane *p = data, *to;
+    char *address = p->refresh_address;
 
-    free(data);
-    FE_GetURL(refresh_page, url);
-    if (host_request == url) host_request_replaces = 1;	/* or Back would lead here again */
+    p->refresh_timer = NULL;
+    p->refresh_address = NULL;
+    to = go_to(p->cx, NET_CreateURLStruct(address, NET_NORMAL_RELOAD));
+    if (to) to->request_replaces = 1;	/* or Back would lead here again */
+    free(address);
+}
+
+void event_forget(MWContext *cx)
+{
+    Pane *p = PANE(cx);
+
+    if (p->refresh_timer) FE_ClearTimeout(p->refresh_timer);
+    free(p->refresh_address);
+    p->refresh_timer = NULL;
+    p->refresh_address = NULL;
 }
 
 /* Only from <META>: HTTP's own headers do not come this far. */
@@ -96,8 +113,9 @@ Bool NET_ParseMimeHeader(FO_Present_Types format, MWContext *cx, URL_Struct *url
     address = *to ? NET_MakeAbsoluteURL(top ? top->base_url : NULL, to) : NULL;
     if (!address) address = strdup(cx->hist.cur_doc_ptr->address);
     if (NET_URL_Type(address) == MOCHA_TYPE_URL) { free(address); return FALSE; }
-    refresh_page = cx;
-    FE_SetTimeout(refresh, address, seconds * 1000);
+    event_forget(cx);
+    PANE(cx)->refresh_address = address;
+    PANE(cx)->refresh_timer = FE_SetTimeout(refresh, PANE(cx), seconds * 1000);
     return TRUE;
 }
 
@@ -125,19 +143,21 @@ static int is_form_image(LO_Element *e)
 
 static void highlight(MWContext *cx, int on)
 {
-    if (armed && lit != on) LO_HighlightAnchor(cx, armed, on);
-    lit = on;
+    Pane *p = PANE(cx);
+
+    if (p->armed && p->lit != on) LO_HighlightAnchor(cx, p->armed, on);
+    p->lit = on;
 }
 
 static void send_form(MWContext *cx, LO_FormSubmitData *data)
 {
     URL_Struct *url;
+    Pane *to;
 
     if (!data) return;
     url = NET_CreateURLStruct((char *)data->action, NET_DONT_RELOAD);
     if (NET_AddLOSubmitDataToURLStruct(data, url)) {
-	FE_GetURL(cx, url);
-	host_request_is_form = 1;
+	if ((to = go_to(cx, url)) != NULL) to->request_is_form = 1;
     } else NET_FreeURLStruct(url);
     LO_FreeSubmitData(data);
 }
@@ -262,15 +282,19 @@ static void cross(MWContext *cx, int32 type, const Spot *p)
 
 void FE_ScrollDocTo(MWContext *cx, int where, int32 x, int32 y)
 {
-    host_scroll[0] = x; host_scroll[1] = y;
-    host_scrolled = 1;
+    Pane *p = PANE(cx);
+
+    p->scroll[0] = x; p->scroll[1] = y;
+    p->scrolled = 1;
 }
 void FE_ScrollDocBy(MWContext *cx, int where, int32 x, int32 y)
-{ FE_ScrollDocTo(cx, where, host_scroll[0] + x, host_scroll[1] + y); }
+{ FE_ScrollDocTo(cx, where, PANE(cx)->scroll[0] + x, PANE(cx)->scroll[1] + y); }
 
 /* The point is in the layer's own coordinates. */
 PRBool FE_HandleLayerEvent(MWContext *cx, CL_Layer *layer, CL_Event *event)
 {
+    Pane *p = PANE(cx);
+    Spot *over = &p->over;
     LO_Element *e, *was;
     LO_AnchorData *anchor = NULL;
     int link = 0;
@@ -280,28 +304,30 @@ PRBool FE_HandleLayerEvent(MWContext *cx, CL_Layer *layer, CL_Event *event)
 	anchor = anchor_of(cx, e, event->x, event->y);
 	if (anchor && !anchor->anchor) anchor = NULL;	/* <A NAME> */
 	link = anchor || is_form_image(e);
+	if (e->type == LO_EDGE && e->lo_edge.movable) p->edge = &e->lo_edge;
     }
-    host_link = !link ? NULL : anchor ? (char *)anchor->anchor : "";
-    over.anchor = anchor;
-    over.x = event->x; over.y = event->y;
-    over.docx = event->x + CL_GetLayerXOrigin(layer);
-    over.docy = event->y + CL_GetLayerYOrigin(layer);
-    over.layer = LO_GetIdFromLayer(cx, layer);
+    p->link = !link ? NULL : anchor ? (char *)anchor->anchor : "";
+    over->anchor = anchor;
+    over->x = event->x; over->y = event->y;
+    over->docx = event->x + CL_GetLayerXOrigin(layer);
+    over->docy = event->y + CL_GetLayerYOrigin(layer);
+    over->layer = LO_GetIdFromLayer(cx, layer);
 
     switch (event->type) {
       case CL_EVENT_MOUSE_BUTTON_DOWN:
 	highlight(cx, 0);
-	armed = link ? e : NULL;
+	p->armed = link ? e : NULL;
 	highlight(cx, link);
+	p->held = p->edge;
 	break;
       case CL_EVENT_MOUSE_MOVE:
-	if (armed) highlight(cx, e == armed);
+	if (p->armed) highlight(cx, e == p->armed);
 	break;
       case CL_EVENT_MOUSE_BUTTON_UP:
-	was = armed;
+	was = p->armed;
 	highlight(cx, 0);
-	armed = NULL;
-	if (link && e == was) click(cx, e, anchor, &over);
+	p->armed = NULL;
+	if (link && e == was) click(cx, e, anchor, over);
 	break;
       default:
 	break;
@@ -312,42 +338,63 @@ PRBool FE_HandleLayerEvent(MWContext *cx, CL_Layer *layer, CL_Event *event)
 /* Forget what belonged to a document that a script has replaced. */
 static void check_doc(MWContext *cx)
 {
-    if (seen_doc == XP_DOCID(cx)) return;
-    seen_doc = XP_DOCID(cx);
-    armed = NULL;
-    lit = 0;
-    host_link = NULL;
-    memset(&over, 0, sizeof over);
-    memset(&was_over, 0, sizeof was_over);
+    Pane *p = PANE(cx);
+
+    if (p->seen_doc == XP_DOCID(cx)) return;
+    p->seen_doc = XP_DOCID(cx);
+    p->armed = NULL;
+    p->lit = 0;
+    p->link = NULL;
+    memset(&p->over, 0, sizeof p->over);
+    memset(&p->was_over, 0, sizeof p->was_over);
+}
+
+/* An edge between frames is let go of: fe_sash_cb in lay.c, with its limits. */
+static void move_edge(MWContext *cx, int x, int y)
+{
+    LO_EdgeStruct *e = PANE(cx)->held;
+    int at = e->is_vertical ? x : y;
+
+    PANE(cx)->held = NULL;
+    if (at > e->right_bottom_bound - 20) at = e->right_bottom_bound - 20;
+    if (at < e->left_top_bound + 20) at = e->left_top_bound + 20;
+    LO_MoveGridEdge(cx, e, e->is_vertical ? at : e->x, e->is_vertical ? e->y : at);
 }
 
 void host_mouse(MWContext *cx, int type, int x, int y)
 {
+    Pane *p = PANE(cx);
     CL_Event event;
     int found;
 
     check_doc(cx);
+    if (p->held) {
+	if (type == CL_EVENT_MOUSE_BUTTON_UP) move_edge(cx, x, y);
+	return;
+    }
     memset(&event, 0, sizeof event);
     event.type = type;
     event.x = x;
     event.y = y;
     event.which = type == CL_EVENT_MOUSE_MOVE ? 0 : 1;
+    p->edge = NULL;
     if (type == CL_EVENT_MOUSE_MOVE) {
-	host_link = NULL;
-	over.anchor = NULL;
+	p->link = NULL;
+	p->over.anchor = NULL;
     }
     found = CL_DispatchEvent(cx->compositor, &event);
     script_run();
+    if (p->dead) return;
     check_doc(cx);
-    if ((!found || type == CL_EVENT_MOUSE_BUTTON_UP) && armed) { highlight(cx, 0); armed = NULL; }
+    if ((!found || type == CL_EVENT_MOUSE_BUTTON_UP) && p->armed) { highlight(cx, 0); p->armed = NULL; }
 
-    if (type != CL_EVENT_MOUSE_MOVE || over.anchor == was_over.anchor) return;
-    if (was_over.anchor) {
-	cross(cx, EVENT_MOUSEOUT, &was_over);
+    if (type != CL_EVENT_MOUSE_MOVE || p->over.anchor == p->was_over.anchor) return;
+    if (p->was_over.anchor) {
+	cross(cx, EVENT_MOUSEOUT, &p->was_over);
 	FE_Progress(cx, "");
     }
-    was_over = over;
-    if (over.anchor) cross(cx, EVENT_MOUSEOVER, &over);
+    p->was_over = p->over;
+    if (p->over.anchor) cross(cx, EVENT_MOUSEOVER, &p->over);
     script_run();
-    check_doc(cx);
+    if (!p->dead) check_doc(cx);
 }

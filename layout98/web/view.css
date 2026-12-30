@@ -2,6 +2,11 @@
 @font-face { font-family: "Page Mono"; src: url("fonts/LiberationMono-Regular.ttf"); }
 
 .page { position: relative; }
+.pane.frameset { overflow: hidden; }
+.frame { position: absolute; outline: none; }
+/* Netscape's sign of the frame that has the keyboard: its border turns black. */
+.frame.bordered:focus-within:not(:has(.frame:focus-within)) { outline: 2px solid #000; }
+.dragged { position: absolute; background: #000; opacity: .5; pointer-events: none; }
 .page canvas { display: block; touch-action: pan-x pan-y pinch-zoom; }
 .control { position: absolute; }
 .control:has(:focus-visible) { outline: 2px solid #000; outline-offset: -2px; }

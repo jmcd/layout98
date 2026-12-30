@@ -52,6 +52,19 @@ function compare(got, want, [left, top, right, bottom] = [0, 0, 0, 0]) {
   return count && `${count} pixels differ, first at ${first % want.width},${Math.floor(first / want.width)}`;
 }
 
+// The page with its frames on it, as render draws them.
+function whole(frame) {
+  const { width, height } = frame, pixels = frame.pixels.slice();
+  for (const inner of frame.frames) {
+    const { x, y, width: w, height: h } = inner.place, drawn = whole(inner);
+    for (let row = 0; row < Math.min(h, drawn.height, height - y); row++) {
+      const from = row * drawn.width * 4;
+      pixels.set(drawn.pixels.subarray(from, from + Math.min(w, drawn.width, width - x) * 4), ((y + row) * width + x) * 4);
+    }
+  }
+  return { width, height, pixels };
+}
+
 const reply = ({ address }) => {
   try {
     return { status: 200, type: "", bytes: readFileSync(decodeURIComponent(address.replace(/^file:|[?#].*/g, ""))) };
@@ -75,7 +88,7 @@ const loaded = page => new Promise(done => {
 const pages = readdirSync("tests").filter(name => name.endsWith(".html"));
 if (!pages.length) throw new Error("no pages in tests/");
 for (const name of pages) {
-  const address = `file:tests/${name}`;		// as render has it: frames show theirs
+  const address = `file:tests/${name}`;
   let wrong;
   try {
     const want = readPng(`tests/${name.replace(/html$/, "png")}`);
@@ -83,7 +96,7 @@ for (const name of pages) {
       const page = await open(readFileSync(`tests/${name}`),
         { width: 640, height: 480, address, files, ask: (kind, text, usual) => usual });
       if (files === atOnce && page.loading) throw new Error("it still waits for files");
-      wrong ||= files === atOnce ? compare(page, want) : compare(await loaded(page), want, MOVING[name]);
+      wrong ||= files === atOnce ? compare(whole(page), want) : compare(whole(await loaded(page)), want, MOVING[name]);
     }
   } catch (error) {
     wrong = error.message;

@@ -2,18 +2,18 @@
 #include <string.h>
 #include "canvas.h"
 
-Canvas canvas;
+Canvas *canvas;
 static Region *clip;
 static const XP_Rect *window;
 
-int canvas_resize(int w, int h)
+int canvas_resize(Canvas *c, int w, int h)
 {
-    free(canvas.px);
-    canvas.w = w;
-    canvas.h = h;
-    canvas.px = malloc((size_t)w * h * 4);
-    if (canvas.px) memset(canvas.px, 0xFF, (size_t)w * h * 4);
-    return canvas.px != NULL;
+    free(c->px);
+    c->w = w;
+    c->h = h;
+    c->px = malloc((size_t)w * h * 4);
+    if (c->px) memset(c->px, 0xFF, (size_t)w * h * 4);
+    return c->px != NULL;
 }
 
 void canvas_clip(FE_Region region) { clip = region; }
@@ -30,8 +30,8 @@ static int next_part(int i, int x, int y, int w, int h, XP_Rect *out)
 {
     XP_Rect all, *r = &all;
 
-    if (!canvas.px || i >= (clip ? clip->n : 1)) return 0;
-    all.left = all.top = 0; all.right = canvas.w; all.bottom = canvas.h;
+    if (!canvas || !canvas->px || i >= (clip ? clip->n : 1)) return 0;
+    all.left = all.top = 0; all.right = canvas->w; all.bottom = canvas->h;
     out->left = x; out->top = y; out->right = x + w; out->bottom = y + h;
     XP_IntersectRect(out, &all, out);
     if (window) XP_IntersectRect(out, (XP_Rect *)window, out);
@@ -41,7 +41,7 @@ static int next_part(int i, int x, int y, int w, int h, XP_Rect *out)
 
 static void blend(int x, int y, LO_Color c, int a)
 {
-    uint8 *p = canvas.px + ((size_t)y * canvas.w + x) * 4;
+    uint8 *p = canvas->px + ((size_t)y * canvas->w + x) * 4;
 
     p[0] = (c.red * a + p[0] * (255 - a) + 127) / 255;
     p[1] = (c.green * a + p[1] * (255 - a) + 127) / 255;
@@ -110,7 +110,7 @@ void canvas_picture(int x, int y, int left, int top, int w, int h, const Picture
 	for (py = r.top; py < r.bottom; py++) {
 	    if ((sy = (py - y) % p->h) < 0) sy += p->h;
 	    mask = p->mask ? p->mask + (size_t)sy * p->mask_row : NULL;
-	    to = canvas.px + ((size_t)py * canvas.w + r.left) * 4;
+	    to = canvas->px + ((size_t)py * canvas->w + r.left) * 4;
 	    if ((sx = (r.left - x) % p->w) < 0) sx += p->w;
 	    for (px = r.left; px < r.right; px++, to += 4) {
 		from = p->px + (size_t)sy * p->row + sx * 4;

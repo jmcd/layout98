@@ -4,6 +4,7 @@
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include "xp.h"
 #include "layout.h"
@@ -41,13 +42,45 @@ static void dump(LO_Element *e, int depth)
     }
 }
 
+static const char *file_of(const char *address)
+{
+    const char *slash = strrchr(address, '/');
+    return slash ? slash + 1 : address;
+}
+
+static void dump_page(MWContext *cx)
+{
+    lo_TopState *top = lo_FetchTopState(cx->doc_id);
+    lo_DocState *doc = top ? top->doc_state : NULL;
+    Pane *f;
+    int i;
+
+    if (!doc) return;
+    for (f = panes; f; f = f->next)
+	if (f->cx->grid_parent == cx)
+	    printf("frame %-3d x=%-4d y=%-4d w=%-4d h=%-4d border=%d %s\n", f->id, f->x, f->y,
+		   f->w, f->h, f->border, f->first);
+    if (doc->line_array)
+	dump(((LO_Element **)doc->line_array)[0], 0);
+    if (doc->float_list) {
+	puts("floating:");
+	dump(doc->float_list, 1);
+    }
+    /* Layer 0 is the page itself; an inline layer has been printed in place. */
+    for (i = 1; i <= top->max_layer_num; i++) {
+	lo_LayerDocState *l = top->layers[i];
+	if (!l || !l->cell || l->cell->cell_inflow_layer) continue;
+	printf("layer %d at %d,%d:\n", i, (int)CL_GetLayerXOffset(l->layer),
+	       (int)CL_GetLayerYOffset(l->layer));
+	dump((LO_Element *)l->cell, 1);
+    }
+}
+
 int main(int argc, char **argv)
 {
     MWContext *cx;
-    lo_TopState *top;
-    lo_DocState *doc;
-    Frame *f;
-    int c, i;
+    Pane *f;
+    int c;
 
     while ((c = getopt(argc, argv, "w:av")) != -1) {
 	if (c == 'w') host_width = atoi(optarg);
@@ -63,25 +96,15 @@ usage:	fprintf(stderr, "usage: boxes [-w width] [-a] [-v] file.html\n"
     }
     if (!(cx = host_load(argv[optind]))) return 1;
 
-    top = lo_FetchTopState(cx->doc_id);
-    doc = top->doc_state;
     printf("title \"%s\"  window %d  document %dx%d\n", cx->title ? cx->title : "",
-	   (int)host_width, (int)host_doc_width, (int)host_doc_height);
-    for (f = host_frames; f; f = f->next)
-	printf("frame     x=%-4d y=%-4d w=%-4d h=%-4d %s\n", f->x, f->y, f->w, f->h, f->url);
-    if (doc->line_array)
-	dump(((LO_Element **)doc->line_array)[0], 0);
-    if (doc->float_list) {
-	puts("floating:");
-	dump(doc->float_list, 1);
-    }
-    /* Layer 0 is the page itself; an inline layer has been printed in place. */
-    for (i = 1; i <= top->max_layer_num; i++) {
-	lo_LayerDocState *l = top->layers[i];
-	if (!l || !l->cell || l->cell->cell_inflow_layer) continue;
-	printf("layer %d at %d,%d:\n", i, (int)CL_GetLayerXOffset(l->layer),
-	       (int)CL_GetLayerYOffset(l->layer));
-	dump((LO_Element *)l->cell, 1);
+	   (int)host_width, (int)PANE(cx)->doc_width, (int)PANE(cx)->doc_height);
+    dump_page(cx);
+    for (f = panes; f; f = f->next) {
+	if (f->cx == cx) continue;
+	printf("\nframe %d \"%s\"  %s  window %dx%d  document %dx%d\n", f->id,
+	       f->cx->title ? f->cx->title : "", file_of(f->cx->hist.cur_doc_ptr->address),
+	       f->w, f->h, (int)f->doc_width, (int)f->doc_height);
+	dump_page(f->cx);
     }
     return 0;
 }

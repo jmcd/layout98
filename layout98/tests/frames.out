@@ -1,4 +1,41 @@
+cannot load file:tests/files/frames/none.html
 title "Frames"  window 640  document 16x16
-frame     x=0    y=0    w=144  h=480  file:tests/nav.html
-frame     x=150  y=0    w=490  h=480  file:tests/main.html
+frame 2   x=2    y=2    w=140  h=476  border=2 file:tests/files/frames/nav.html
+frame 3   x=152  y=2    w=486  h=281  border=2 file:tests/files/frames/main.html
+frame 4   x=150  y=291  w=158  h=189  border=0 about:blank
+frame 5   x=314  y=291  w=155  h=189  border=0 javascript:parent.made()
+frame 6   x=475  y=291  w=165  h=189  border=0 file:tests/files/frames/none.html
 floating:
+
+frame 2 "Menu"  nav.html  window 140x476  document 50x89
+text      x=7    y=4    w=33   h=19   16px link "Main"
+text      x=7    y=23   w=36   h=19   16px link "Other"
+image     x=7    y=61   w=20   h=20  
+text      x=27   y=66   w=4    h=19   16px " "
+
+frame 3 "Main"  main.html  window 486x281  document 60x40
+frame 7   x=2    y=2    w=482  h=133  border=2 file:tests/files/frames/one.html
+frame 8   x=2    y=145  w=482  h=134  border=2 file:tests/files/frames/other.html
+floating:
+
+frame 4 ""  about:blank  window 158x189  document 118x46
+text      x=7    y=4    w=101  h=19   16px "Loaded in order"
+text      x=7    y=23   w=104  h=19   16px "frame blank of 5"
+
+frame 5 ""  javascript:parent.made()  window 155x189  document 154x46
+text      x=7    y=4    w=140  h=19   16px "Made by a function of"
+text      x=7    y=23   w=66   h=19   16px "the parent."
+text      x=73   y=23   w=4    h=19   16px " "
+
+frame 6 ""  none.html  window 165x189  document 141x46
+text      x=7    y=4    w=127  h=19   16px "This page cannot be"
+text      x=7    y=23   w=50   h=19   16px "loaded. "
+
+frame 7 ""  one.html  window 482x133  document 166x71
+text      x=7    y=4    w=39   h=25   22px bold "One"
+text      x=7    y=48   w=148  h=19   16px "In the frame of a frame."
+text      x=155  y=48   w=4    h=19   16px " "
+
+frame 8 ""  other.html  window 482x134  document 218x27
+text      x=7    y=4    w=200  h=19   16px "Depth: two, brother of one.html"
+text      x=207  y=4    w=4    h=19   16px " "

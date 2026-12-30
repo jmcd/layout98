@@ -1,98 +1,74 @@
 // Shows a Page in an element that scrolls, and passes on what is done to it.
 //
-// The canvas holds the whole document and the browser scrolls it.  The mouse
+// Each frame has a Pane: an element that scrolls, with a canvas that holds the
+// frame's whole document, on which lie the Panes of the frames in it.  The mouse
 // goes to the engine, which finds links by itself.  The engine also keeps the
 // value of every form control and draws it; an invisible HTML control over each
 // one gives it the keyboard, focus, selection, clipboard and accessibility.
 // Only a text field being edited shows its HTML control.
 //
-// Any action can run scripts, which can change anything, so every action ends by
-// bringing all of this into line with the page again.
+// Any action can run scripts, which can change anything in any frame, so every
+// action ends by bringing all of this into line with the page again.
 
 const RING = 2, WELL = 4, MARGIN = 5;		// RING, RING + SHADOW, TEXT_MARGIN in host/form.c
 const LABEL = 2, BAR = 15, ARROW = 14, SLIDER = 6;
 
+// The window.
 export class View {
-  #canvas = document.createElement("canvas");
-  #box = document.createElement("div");
-  #context = this.#canvas.getContext("2d");
-  #inputs = [];		// the HTML control over each of the page's
-  #version;		// the page.controlsVersion they are for
-  #link = null;		// under the mouse
+  #top;			// its Pane
   #busy = false;
   #waiting = [];	// actions that came up during another
   #timer;
 
-  // onRequest gets a Page.request(), onGo how far to go in the history, and
+  // onRequest gets a Frame and its request(), onGo how far to go in the history, and
   // onError an Error, after which the page no longer responds.  onUpdate is
   // called after each action: the title, size, status or messages may differ.
-  constructor(pane, { onRequest, onGo, onUpdate, onError }) {
-    this.pane = pane;
+  constructor(element, { onRequest, onGo, onUpdate, onError }) {
+    this.element = element;
     this.page = null;
+    this.used = false;		// whether anyone has done anything to the page yet
     this.on = { request: onRequest, go: onGo, update: onUpdate, error: onError };
-    this.#box.className = "page";
-    this.#canvas.setAttribute("role", "img");
-    this.#box.append(this.#canvas);
-    pane.append(this.#box);
-    this.#listen();
+    element.classList.add("pane");
+    for (const type of ["pointerdown", "keydown"])
+      element.addEventListener(type, () => { this.used = true; }, { capture: true, passive: true });
   }
 
-  // Follow with start(), once the pane is scrolled to where it should be.
+  // How wide the browser's scroll bars are.  Some take no room.
+  static get bar() {
+    const probe = document.createElement("div");
+    probe.className = "pane";
+    probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
+    document.body.append(probe);
+    const bar = probe.offsetWidth - probe.clientWidth;
+    probe.remove();
+    return bar;
+  }
+
+  // Follow with start().  The frames' goals say where to scroll them.
   show(page) {
-    const focused = this.#inputs.findIndex(input => input.main === document.activeElement);
     clearTimeout(this.#timer);
+    this.#top?.remove();
     this.page = page;
+    this.used = false;
     page.onFiles = () => { if (page === this.page) this.start(); };
     this.#waiting = [];
-    this.#link = null;
-    this.#canvas.style.cursor = "";
-    this.#rebuild(-1);
-    this.paint();
-    return focused;
+    this.link = null;
+    this.#top = new Pane(this, page, this.element);
+    this.#top.sync();
   }
 
   // Do what scripts asked for while the page was opening, take in files that have come
   // since, and start its timers.
-  start() { this.#do(() => {}); }
+  start() { this.do(() => {}); }
 
-  focus(i) { this.#inputs[i]?.main.focus({ preventScroll: true }); }
-
-  // The page has other controls now, or they have moved.
-  #rebuild(focused = this.#inputs.findIndex(input => input.main === document.activeElement)) {
-    const old = this.#inputs;
-    const chosen = focused >= 0 && selection(old[focused].main);
-    old.forEach(input => { input.gone = true; });
-    old.forEach(input => input.box.remove());
-    this.#version = this.page.controlsVersion;
-    this.#inputs = this.page.controls().map((control, i) => this.#place(control, i));
-    this.#inputs.forEach(({ box }) => this.#box.append(box));
-    this.#sync();
-    this.restoreScroll();
-    const now = this.#inputs[focused];
-    if (now?.main.type !== old[focused]?.main.type || !now) return;
-    now.focused = true;	// scripts have heard of it
-    this.focus(focused);
-    if (chosen) now.main.setSelectionRange(...chosen);
-  }
-
-  paint() {
-    const { page } = this, canvas = this.#canvas;
-    const { width, height } = page;
-    if (canvas.width !== width || canvas.height !== height || !this.#box.style.width) {
-      canvas.width = width;
-      canvas.height = height;
-      this.#box.style.width = `${width}px`;
-    }
-    const dirty = page.changed();
-    if (!dirty) return;
-    canvas.setAttribute("aria-label", page.title || "Untitled page");
-    this.#context.putImageData(new ImageData(page.pixels, width, height), 0, 0,
-      dirty.x, dirty.y, dirty.width, dirty.height);
-  }
+  // Where the keyboard is: the places of frames, each in the one before, and that of a
+  // control or -1; or null if it is elsewhere.  Then put it there in another Page.
+  get focused() { return this.#top?.focused ?? null; }
+  focus(where) { if (where) this.#top?.focus(where); }
 
   // Do something to the page, then show what came of it.  Moving the focus and
   // alert boxes can cause events in the middle of this; those wait their turn.
-  #do(action) {
+  do(action) {
     if (!this.page) return;
     this.#waiting.push(action);
     if (this.#busy) return;
@@ -110,36 +86,178 @@ export class View {
   }
 
   #act(action) {
-    const { page, pane } = this;
-    page.scrolled(pane.scrollLeft, pane.scrollTop);
-    action(page);
+    const { page } = this;
+    this.#top.scrolled();
+    action();
     const wait = page.timers();
     clearTimeout(this.#timer);
     if (wait >= 0) this.#timer = setTimeout(() => this.start(), Math.min(wait, 0x7fffffff));
-    this.paint();
-    if (page.controlsVersion !== this.#version) this.#rebuild();
-    else this.#sync();
+    this.#top.sync();
+    this.on.update(page, this.link);
+    const requests = page.all().map(frame => [frame, frame.request()]), distance = page.go();
+    for (const [frame, request] of requests) if (request && page === this.page) this.on.request(frame, request);
+    if (distance && !requests.some(([, request]) => request)) this.on.go(distance);
+  }
+}
 
-    const wanted = page.wanted(), input = this.#inputs[wanted?.control];
-    if (input && wanted.what === "focus") this.focus(wanted.control);
+// What a frame shows, and the window itself.
+class Pane {
+  #canvas = document.createElement("canvas");
+  #box = document.createElement("div");
+  #context = this.#canvas.getContext("2d");
+  #inputs = [];		// the HTML control over each of the page's
+  #version;		// the frame.controlsVersion they are for
+  #inner = [];		// the Panes of its frames
+  #stop = new AbortController();	// for listeners on the window's element
+
+  constructor(view, frame, element = document.createElement("div")) {
+    this.view = view;
+    this.frame = frame;
+    this.element = element;
+    this.#box.className = "page";
+    this.#canvas.setAttribute("role", "img");
+    this.#box.append(this.#canvas);
+    element.append(this.#box);
+    if (frame.parent) {
+      element.className = "pane frame";
+      element.tabIndex = 0;
+    }
+    this.#listen();
+  }
+
+  remove() {
+    this.#stop.abort();
+    this.#inner.forEach(pane => pane.remove());
+    this.#inputs.forEach(input => { input.gone = true; });
+    if (this.frame.parent) this.element.remove();
+    else this.#box.remove();
+  }
+
+  #do(action) {
+    this.view.do(() => { if (!this.frame.gone) action(this.frame); });
+  }
+
+  // Tell the page where the browser has scrolled it.
+  scrolled() {
+    this.frame.scrolled(this.element.scrollLeft, this.element.scrollTop);
+    this.#inner.forEach(pane => pane.scrolled());
+  }
+
+  // Bring everything into line with the page.
+  sync() {
+    const { frame, element } = this;
+    const { x, y, width, height, bars, border, frameset } = frame.place;
+    if (frame.parent) {
+      place(element, x, y, width, height);
+      element.style.overflowX = bars & 2 ? "scroll" : "hidden";
+      element.style.overflowY = bars & 1 ? "scroll" : "hidden";
+      element.classList.toggle("bordered", border > 0);
+      element.setAttribute("aria-label", frame.title || frame.name || "A frame");
+    } else element.classList.toggle("frameset", !!frameset);
+    this.#paint();
+
+    const now = frame.frames, gone = this.#inner.filter(pane => !now.includes(pane.frame));
+    gone.forEach(pane => pane.remove());
+    this.#inner = now.map(inner => this.#inner.find(pane => pane.frame === inner) ?? new Pane(this.view, inner));
+    this.#inner.forEach(pane => {
+      if (!pane.element.isConnected) this.#box.append(pane.element);
+      pane.sync();
+    });
+
+    if (frame.controlsVersion !== this.#version) this.#rebuild();
+    else this.#sync();
+    const wanted = frame.wanted(), input = this.#inputs[wanted?.control];
+    if (input && wanted.what === "focus") this.#focus(wanted.control);
     if (input && wanted.what === "blur") input.main.blur();
     if (input && wanted.what === "select" && selection(input.main)) {
       input.selecting = true;		// by the script, which knows
       input.main.select();
     }
-    const at = page.scrollTo();
-    if (at) pane.scrollTo(at.x, at.y);
-    this.on.update(page, this.#link);
-    const request = page.request(), distance = page.go();
-    if (request) this.on.request(request);
-    else if (distance) this.on.go(distance);
+    const at = frame.scrollTo();
+    if (at) element.scrollTo(at.x, at.y);
+    this.#settle();
+  }
+
+  // Scroll to where the page should be, its frame.goal: { x, y }, or { address } of an
+  // anchor.  While its files are coming it grows and things move about, so this holds
+  // until they are here or someone scrolls it.
+  #settle() {
+    const { goal } = this.frame;
+    if (!goal) return;
+    const { x, y } = "x" in goal ? goal
+      : goal.address.includes("#") && this.frame.locate(goal.address) || { x: 0, y: 0 };
+    this.element.scrollTo(x, y);
+    this.frame.position = { x: this.element.scrollLeft, y: this.element.scrollTop };
+    if (!this.view.page.loading) this.frame.goal = null;
+  }
+
+  get focused() {
+    const i = this.#inner.findIndex(({ element }) => element.contains(document.activeElement));
+    if (i >= 0) return [i, ...this.#inner[i].focused];
+    return this.element.contains(document.activeElement)
+      ? [this.#inputs.findIndex(input => input.main === document.activeElement)] : null;
+  }
+  focus([first, ...rest]) {
+    if (rest.length) this.#inner[first]?.focus(rest);
+    else if (first >= 0) this.#focus(first);
+    else this.element.focus({ preventScroll: true });
+  }
+  #focus(i) { this.#inputs[i]?.main.focus({ preventScroll: true }); }
+
+  // The page has other controls now, or they have moved.
+  #rebuild() {
+    const focused = this.#inputs.findIndex(input => input.main === document.activeElement);
+    const old = this.#inputs;
+    const chosen = focused >= 0 && selection(old[focused].main);
+    old.forEach(input => { input.gone = true; });
+    old.forEach(input => input.box.remove());
+    this.#version = this.frame.controlsVersion;
+    this.#inputs = this.frame.controls().map((control, i) => this.#place(control, i));
+    this.#inputs.forEach(({ box }) => this.#box.append(box));
+    this.#sync();
+    // Scroll lists and text areas to where the page has them, now that they are shown.
+    this.#inputs.forEach(input => input.restore?.());
+    const now = this.#inputs[focused];
+    if (now?.main.type !== old[focused]?.main.type || !now) return;
+    now.focused = true;	// scripts have heard of it
+    this.#focus(focused);
+    if (chosen) now.main.setSelectionRange(...chosen);
+  }
+
+  #paint() {
+    const { frame } = this, canvas = this.#canvas;
+    const { width, height } = frame;
+    if (canvas.width !== width || canvas.height !== height || !this.#box.style.width) {
+      canvas.width = width;
+      canvas.height = height;
+      this.#box.style.width = `${width}px`;
+    }
+    const dirty = frame.changed();
+    if (!dirty) return;
+    canvas.setAttribute("aria-label", frame.title || "Untitled page");
+    this.#context.putImageData(new ImageData(frame.pixels, width, height), 0, 0,
+      dirty.x, dirty.y, dirty.width, dirty.height);
   }
 
   #listen() {
-    const canvas = this.#canvas;
-    const mouse = (type, event, x = event.offsetX, y = event.offsetY) => this.#do(page => {
-      this.#link = page[type](Math.floor(x), Math.floor(y));
-      canvas.style.cursor = this.#link === null ? "" : "pointer";
+    const canvas = this.#canvas, { signal } = this.#stop;
+    let line = null;		// shows where an edge between frames is being dragged to
+    const mouse = (type, event, x = event.offsetX, y = event.offsetY) => this.#do(frame => {
+      this.view.link = frame[type](Math.floor(x), Math.floor(y));
+      const { edge } = frame;
+      canvas.style.cursor = edge ? edge === "vertical" ? "col-resize" : "row-resize"
+        : this.view.link === null ? "" : "pointer";
+      if (type === "press" && edge) {
+        line = document.createElement("div");
+        line.className = "dragged";
+        this.#box.append(line);
+      }
+      if (type === "release") {
+        line?.remove();
+        line = null;
+      }
+      if (line && edge === "vertical") place(line, x - 2, 0, 5, frame.height);
+      else if (line) place(line, 0, y - 2, frame.width, 5);
     });
     canvas.addEventListener("pointermove", event => mouse("move", event));
     canvas.addEventListener("pointerdown", event => {
@@ -155,17 +273,25 @@ export class View {
     canvas.addEventListener("pointerleave", event => mouse("move", event, -1, -1));
 
     // Before the control itself, which then ignores a key that a script refused.
+    // Those of the frames in this one come by here too.
     const key = (event, ...ways) => {
-      const which = event.key.length === 1 ? this.page?.charset.through(event.key).charCodeAt(0) : KEYS[event.key];
+      if (event.target.closest(".pane") !== this.element) return;
+      const which = event.key.length === 1 ? this.frame.charset.through(event.key).charCodeAt(0) : KEYS[event.key];
       if (!which || event.isComposing) return;
       const modifiers = event.altKey | event.ctrlKey << 1 | event.shiftKey << 2 | event.metaKey << 3;
       const i = this.#inputs.findIndex(({ box }) => box.contains(event.target));
-      this.#do(page => {
-        if (!ways.every(way => page.key(i, way, which, modifiers))) event.preventDefault();
+      this.#do(frame => {
+        if (!ways.every(way => frame.key(i, way, which, modifiers))) event.preventDefault();
       });
     };
-    this.pane.addEventListener("keydown", event => key(event, "down", "press"), true);
-    this.pane.addEventListener("keyup", event => key(event, "up"), true);
+    this.element.addEventListener("keydown", event => key(event, "down", "press"), { capture: true, signal });
+    this.element.addEventListener("keyup", event => key(event, "up"), { capture: true, signal });
+    // Someone scrolls it, or is about to.
+    for (const type of ["wheel", "touchmove", "pointerdown", "keydown"])
+      this.element.addEventListener(type, () => { this.frame.goal = null; }, { capture: true, passive: true, signal });
+    this.element.addEventListener("scroll", () => {
+      this.frame.position = { x: this.element.scrollLeft, y: this.element.scrollTop };
+    }, { passive: true, signal });
   }
 
   // The HTML control for a control: { box, main, control, update }.
@@ -200,11 +326,11 @@ export class View {
           place(file, width - control.browse, 0, control.browse, height);
           this.#pushable(file, i);
           file.addEventListener("change", async () => {
-            const { page } = this, [chosen] = file.files;
+            const [chosen] = file.files, doc = this.frame.document();
             if (!chosen) return;
             const bytes = new Uint8Array(await chosen.arrayBuffer());
-            if (page !== this.page) return;
-            this.#do(() => page.attach(i, chosen.name, bytes));
+            if (this.frame.gone || doc !== this.frame.document()) return;
+            this.#do(page => page.attach(i, chosen.name, bytes));
           });
         }
         break;
@@ -299,7 +425,7 @@ export class View {
     // does not have: they may be the start of one that it has.
     input.update = now => {
       const text = now.text.replace(/\r\n?/g, "\n");
-      if (main.value !== text && (!input.focused || this.page.charset.through(main.value) !== text)) main.value = text;
+      if (main.value !== text && (!input.focused || this.frame.charset.through(main.value) !== text)) main.value = text;
     };
     main.addEventListener("input", () => {
       const { value } = main;
@@ -366,12 +492,9 @@ export class View {
 
   // Bring the HTML controls into line with the engine's.
   #sync() {
-    const now = this.page.controls();
+    const now = this.frame.controls();
     this.#inputs.forEach((input, i) => { if (now[i]) input.update(now[i]); });
   }
-
-  // Scroll lists and text areas to where the page has them, once they are shown.
-  restoreScroll() { this.#inputs.forEach(input => input.restore?.()); }
 }
 
 const KEYS = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Delete: 127 };

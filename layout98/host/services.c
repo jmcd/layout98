@@ -67,12 +67,16 @@ int GH_CheckGlobalHistory(char *url) { return -1; }
 
 /*
  * ---- characters: one byte each ----
- * What each byte stands for: Windows' version of Latin-1, which pages that said
- * Latin-1 used, unless web_charset says otherwise.  A page in a character set of
- * more than one byte must be converted before it gets here.
+ * What each byte stands for is a Charset.  The usual one is Windows' version of
+ * Latin-1, which pages that said Latin-1 used; web_charset makes others.  A page in
+ * a character set of more than one byte must be converted before it gets here.
+ *
+ * Frames can differ, and text goes between them, so a Charset has a number to put
+ * where Netscape had its csid.  Those are numbers of character sets that have one
+ * byte per character, and not Latin-1's, which scripts would get unconverted.
  */
 #define ROW(n) n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7
-unsigned short host_unicode[256] = {
+static Charset usual = { NULL, CS_CP_1250, {
     ROW(0x00), ROW(0x08), ROW(0x10), ROW(0x18), ROW(0x20), ROW(0x28), ROW(0x30), ROW(0x38),
     ROW(0x40), ROW(0x48), ROW(0x50), ROW(0x58), ROW(0x60), ROW(0x68), ROW(0x70), ROW(0x78),
     0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
@@ -81,14 +85,38 @@ unsigned short host_unicode[256] = {
     0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
     ROW(0xA0), ROW(0xA8), ROW(0xB0), ROW(0xB8), ROW(0xC0), ROW(0xC8), ROW(0xD0), ROW(0xD8),
     ROW(0xE0), ROW(0xE8), ROW(0xF0), ROW(0xF8)
-};
+} };
 
-static int byte_for(INTL_Unicode u)
+Charset *host_charset(const unsigned short *unicode)
 {
+    Charset *c, *last = NULL;
+
+    if (!unicode) return &usual;
+    for (c = &usual; c; c = c->next) {
+	if (!memcmp(c->unicode, unicode, sizeof c->unicode)) return c;
+	last = c;
+    }
+    if (last->id == CS_UNKNOWN - 1 || !(c = calloc(1, sizeof *c))) return &usual;
+    c->id = last == &usual ? 128 : last->id + 1;
+    memcpy(c->unicode, unicode, sizeof c->unicode);
+    return last->next = c;
+}
+
+Charset *charset_by_id(int id)
+{
+    Charset *c;
+
+    for (c = &usual; c && c->id != id; c = c->next) ;
+    return c ? c : &usual;
+}
+
+static int byte_for(int id, INTL_Unicode u)
+{
+    const unsigned short *unicode = charset_by_id(id)->unicode;
     int c;
 
-    if (u < 0x80 && host_unicode[u] == u) return u;
-    for (c = 0; c < 256; c++) if (host_unicode[c] == u) return c;
+    if (u < 0x80 && unicode[u] == u) return u;
+    for (c = 0; c < 256; c++) if (unicode[c] == u) return c;
     return u == 0xA0 ? ' ' : '?';
 }
 
@@ -106,7 +134,7 @@ int INTL_KinsokuClass(int16 cs, unsigned char *s) { return 0; }
 const char *INTL_NonBreakingSpace(uint16 cs) 
 {
     static char s[2];
-    s[0] = byte_for(0xA0);
+    s[0] = byte_for(cs, 0xA0);
     return s;
 }
 XP_Bool INTL_MatchOneChar(int16 cs, unsigned char *a, unsigned char *b, int *len)
@@ -114,18 +142,17 @@ XP_Bool INTL_MatchOneChar(int16 cs, unsigned char *a, unsigned char *b, int *len
 XP_Bool INTL_MatchOneCaseChar(int16 cs, unsigned char *a, unsigned char *b, int *len)
 { *len = 1; return tolower(*a) == tolower(*b); }
 int16 INTL_DefaultDocCharSetID(iDocumentContext cx) { return CS_LATIN1; }
-int16 INTL_DefaultTextAttributeCharSetID(iDocumentContext cx) { return CS_LATIN1; }
+int16 INTL_DefaultTextAttributeCharSetID(iDocumentContext cx) { return PANE((MWContext *)cx)->charset->id; }
 INTL_CharSetInfo LO_GetDocumentCharacterSetInfo(iDocumentContext cx)
 { return ((MWContext *)cx)->INTL_CSIInfo; }
-/* One byte per character, and not Latin-1, which scripts would get unconverted. */
-int16 INTL_GetCSIWinCSID(INTL_CharSetInfo c) { return CS_CP_1250; }
+int16 INTL_GetCSIWinCSID(INTL_CharSetInfo c) { return c ? ((Charset *)c)->id : usual.id; }
 int16 INTL_GetCSIDocCSID(INTL_CharSetInfo c) { return CS_LATIN1; }
 
 void INTL_UnicodeToStr(INTL_Encoding_ID enc, INTL_Unicode *u, uint32 n,
     unsigned char *out, uint32 size)
 {
     if (!size) return;
-    while (n-- && --size) { *out++ = byte_for(*u++); }
+    while (n-- && --size) { *out++ = byte_for(enc, *u++); }
     *out = 0;
 }
 
@@ -148,12 +175,6 @@ char *XP_GetString(int id)
     if (id == XP_MSG_IMAGE_PIXELS) return "%s image %dx%d pixels";
     sprintf(buf, "[message %d]", id);
     return buf;
-}
-
-MWContext *XP_GetNonGridContext(MWContext *cx)
-{
-    while (cx && cx->is_grid_cell) cx = cx->grid_parent;
-    return cx;
 }
 
 void XP_Trace(const char *fmt, ...)

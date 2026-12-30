@@ -18,7 +18,8 @@
   #source { width: 34%; min-width: 160px; max-width: 80%; resize: horizontal; padding: 8px;
             border: 1px solid #555; font: 13px/1.45 ui-monospace, monospace; background: #fff; color: #000; }
   #source[hidden] { display: none; }
-  #window { flex: 1; min-width: 0; overflow: auto scroll;
+  #window:not(.frameset) { overflow: auto scroll; }
+  #window { flex: 1; min-width: 0;
             border: 1px solid #555; background: #fff; }
   footer { display: flex; gap: 16px; padding: 4px 12px 6px; min-height: 30px; }
   #link { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -61,7 +62,8 @@
 <footer><span id="link"></span><span id="status" role="status">Loading…</span></footer>
 <script type="module">
   import { loadEngine } from "./engine.js";
-  import { charset, read } from "./charset.js";
+  import { read } from "./charset.js";
+  import { emptyDocument, makeDocument } from "./document.js";
   import { Files } from "./loader.js";
   import { View } from "./view.js";
 
@@ -71,74 +73,60 @@
   let openPage;
 
   // ---- history ----
-  // A place is { doc, address, x, y }.  Places on one document, such as those
-  // reached by #anchors, share the doc: { html, charset, files, filled }.  charset is
-  // what to give html to the engine in, files where its images and so on come from,
-  // and filled what was put into its form controls when it was last on show.
+  // A place is { doc, address, top }: a document for the window (see document.js), its
+  // address, perhaps with an #anchor, and a Page.snapshot(), which says what was in
+  // each frame, how far it was scrolled and what was filled in.  Places on one document
+  // share the doc, such as those reached by #anchors or by links in frames.
   // The browser's own history holds only a number, so its Back button works too.
   let places = [], at = -1;
 
   function leave() {
     const place = places[at];
-    if (!place) return;
-    place.x = pane.scrollLeft;
-    place.y = pane.scrollTop;
-    if (shown === place.doc && view.page) place.doc.filled = view.page.filled();
+    if (place && shown === place.doc && view.page) place.top = view.page.snapshot();
   }
 
-  async function visit(place, replaces) {
+  // change does what is new about the place, if its page is on show already.
+  async function visit(place, replaces, change) {
     leave();
     if (replaces && at >= 0) places[at] = place;
     else places.splice(++at, Infinity, place);
     if (replaces) ;
     else if (at) history.pushState(at, "");
     else history.replaceState(at, "");
-    await arrive(place);
+    await arrive(place, change);
   }
 
   addEventListener("popstate", ({ state }) => {
     leave();
-    stop();		// whatever is on its way is no longer wanted
+    stopAll();		// whatever is on its way is no longer wanted
     if (!places[state]) return visitHome();	// from before the page was reloaded
     at = state;
     arrive(places[at]);
   });
 
-  async function arrive(place) {
+  async function arrive(place, change) {
     $("back").disabled = at <= 0;
     $("forward").disabled = at >= places.length - 1;
     $("address").value = place.address;
     chooseDate(place.doc.files.asOf);
     showError(null);
-    if (place.doc !== shown && !await draw(place.doc, place.address)) return;
-    if (place !== places[at]) return;		// already somewhere else
-    aim = place.y === undefined
-      ? () => place.address.includes("#") && view.page.locate(place.address) || { x: 0, y: 0 }
-      : () => place;
-    settle();
+    if (place.doc !== shown) {
+      if (!await draw(place) || place !== places[at]) return;	// already somewhere else
+    } else if (change) change();
+    else if (place.top) view.do(() => {
+      for (const frame of view.page.restore(place.top))		// had not come yet
+        if (frame.parent) load({ address: frame.src, replaces: true, referer: place.address }, frame);
+    });
     view.start();
   }
 
-  // Where the page should be scrolled to.  While its files are coming it grows and
-  // things move about, so this holds until they are here or someone scrolls it.
-  let aim = null;
-  function settle() {
-    if (!aim || !view.page) return;
-    const { x, y } = aim();
-    pane.scrollTo(x, y);
-    if (!view.page.loading) aim = null;
-  }
-  for (const type of ["wheel", "touchmove", "pointerdown", "keydown"])
-    pane.addEventListener(type, () => { aim = null; }, { capture: true, passive: true });
-
   // ---- drawing ----
-  let shown, drawnWidth = 0, latest = 0, timer, took;
+  let shown, drawn = {}, latest = 0, timer, took;
 
   // After anything happens to the page, which may have run scripts.
   function update(page, link) {
     document.title = page.title ? `${page.title} – layout98` : "layout98";
-    settle();
-    if (!coming) $("status").textContent = page.loading ? `${page.loading} more to load`
+    if (!coming.size) $("status").textContent = page.loading ? `${page.loading} more to load`
       : `${page.width} × ${page.height}, ${took} ms`;
     $("link").textContent = page.status || (link === "" ? "Submit form" : "");
     const said = page.messages.splice(0).join("\n");
@@ -147,27 +135,38 @@
     showError(new Error(lines.slice(-12).join("\n")));
   }
 
-  // Returns whether it is on show; something newer may have overtaken it.
-  async function draw(doc, address) {
-    const mine = ++latest;
+  // Its size without the border: of its scroll bar, there may be one or not.
+  const room = () => ({ width: pane.offsetWidth - 2 * pane.clientLeft, height: pane.offsetHeight - 2 * pane.clientTop });
+
+  // Returns whether it is on show; something newer may have overtaken it.  If its
+  // document is on show already, the new page goes on from there.
+  async function draw(place, edited) {
+    const mine = ++latest, { doc, address } = place;
     if (source.value !== doc.html) source.value = doc.html;
     if (!openPage) return false;
-    const width = pane.clientWidth, height = pane.clientHeight;
-    if (!width || !height) return false;
+    const { width, height } = room(), { bar } = View;
+    if (width <= bar || !height) return false;
     const start = performance.now();
     try {
       showError(null);
-      const { files, charset } = doc;
-      const page = await openPage(charset.encode(doc.html || " "), { width, height, address, files, charset });
+      // The old page stays in use while this one is made, but no longer than that.
+      const again = shown === doc && view.page, saved = again ? again.snapshot() : place.top;
+      const now = !edited && saved?.doc || doc, { files, charset, html } = now;	// scripts may have written it
+      const page = await openPage(charset.encode(html || " "),
+        { width: width - bar, height, bar, address, files, charset, saved });
       if (mine !== latest) return false;
-      const again = shown === doc && view.page;
-      const filled = again ? view.page.filled() : doc.filled;
+      page.doc = now;
+      const filled = saved?.doc?.filled ?? now.filled;
       if (filled) page.fill(filled);
-      const focused = view.show(page);
-      view.restoreScroll();
-      if (again) view.focus(focused);
+      page.goal = saved ? { x: saved.x, y: saved.y } : { address };
+      const focused = again && view.focused, { used } = view;
+      view.show(page);
+      if (again) {
+        view.focus(focused);
+        view.used = used;
+      }
       shown = doc;
-      drawnWidth = width;
+      drawn = { width, height };
       took = Math.round(performance.now() - start);
       return true;
     } catch (error) {
@@ -188,23 +187,26 @@
     $("error").textContent = error ? error.message : "";
   }
 
+  let edited = false;
   const redrawSoon = () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      const place = places[at];
-      if (!place) return;
-      const { scrollLeft: x, scrollTop: y } = pane;
-      if (!await draw(place.doc, place.address)) return;
-      aim ??= () => ({ x, y });
-      view.start();
+      const source = edited;
+      edited = false;
+      if (places[at] && await draw(places[at], source)) view.start();
     }, 150);
   };
   source.addEventListener("input", () => {
     if (!places[at]) return;
     places[at].doc.html = source.value;
+    edited = true;
     redrawSoon();
   });
-  new ResizeObserver(() => { if (pane.clientWidth !== drawnWidth) redrawSoon(); }).observe(pane);
+  // Only frames care how high the window is.
+  new ResizeObserver(() => {
+    const { width, height } = room();
+    if (width !== drawn.width || view.page?.place.frameset && height !== drawn.height) redrawSoon();
+  }).observe(pane);
 
   // ---- going somewhere ----
   const view = new View(pane, {
@@ -214,12 +216,16 @@
     onError: failed,
   });
 
-  // From a link, form or script: a Page.request().
-  function follow(request) {
+  // From a link, form or script: a Frame and its request().
+  function follow(frame, request) {
     const { address } = request, from = places[at];
-    if (!request.isForm && address.includes("#") && view.page.locate(address))
-      return visit({ doc: from.doc, address }, request.replaces);
-    return load({ ...request, referer: from.address });
+    // What scripts load by themselves, such as the pages of a slide show, is not for
+    // Back to go through one by one.
+    const replaces = request.replaces || !!frame.parent && !view.used;
+    if (!request.isForm && address.includes("#") && frame.locate(address))
+      return visit({ doc: from.doc, address: frame.parent ? from.address : address }, replaces,
+        () => { frame.goal = { address }; });
+    return load({ ...request, replaces, referer: request.referer || from.address }, frame.parent ? frame : null);
   }
 
   const archives = new Map();		// date -> Files
@@ -228,14 +234,16 @@
     return archives.get(asOf);
   };
 
-  let coming = null;			// the page being fetched, if any: an AbortController
-  function stop() {
-    coming?.abort();
-    coming = null;
+  const coming = new Map();		// the pages being fetched: Frame, or null for the window -> AbortController
+  function stop(frame) {
+    coming.get(frame)?.abort();
+    coming.delete(frame);
   }
+  const stopAll = () => { for (const frame of [...coming.keys()]) stop(frame); };
 
-  // asOf is the date to load it from: that of the page on show if not given.
-  async function load({ address, replaces, asOf = places[at]?.doc.files.asOf ?? "", ...request }) {
+  // frame is the one that the page goes into, or null for the whole window.  asOf is
+  // the date to load it from: that of the page on show if not given.
+  async function load({ address, replaces, asOf = places[at]?.doc.files.asOf ?? "", ...request }, frame = null) {
     // An address of the Web Archive is a date and an address.
     const old = address.match(/^https?:\/\/web\.archive\.org\/web\/(\d{4,14})[a-z_]*\/(.+)/s);
     if (old) {
@@ -243,42 +251,37 @@
       if (!/^https?:\/\//.test(address)) address = `http://${address.replace(/^https?:\/*/, "")}`;
     }
     if (URL.canParse(address) && new URL(address).origin === location.origin) asOf = "";
-    stop();
-    const mine = coming = new AbortController(), files = filesOf(asOf);
+    if (frame) stop(frame);
+    else stopAll();
+    const mine = new AbortController(), files = filesOf(asOf);
+    // A resize meanwhile puts the whole window into another Page.
+    const path = [];
+    for (let f = frame; f?.parent; f = f.parent) path.unshift(f.place.index);
+    const target = () => frame?.page === view.page ? frame
+      : path.reduce((parent, i) => parent?.frames.find(({ place }) => place.index === i), view.page);
+    const current = () => coming.get(frame) === mine && (!frame || target() && !target().gone);
+    coming.set(frame, mine);
     $("status").textContent = `Loading ${address}…`;
     try {
-      const reply = await files.send({ address, ...request }, mine.signal);
-      if (mine !== coming) return;
-      if (reply.problem) throw new Error(reply.problem);
-      const doc = reply.status === 204 ? null : makeDocument(reply, files);
+      const reply = /^about:/i.test(address) ? null : await files.send({ address, ...request }, mine.signal);
+      if (!current()) return;
+      if (reply?.problem) throw new Error(reply.problem);
+      const doc = !reply ? emptyDocument(address, files) : reply.status === 204 ? null : makeDocument(reply, files);
       const hash = address.match(/#.*/s)?.[0] ?? "";
-      coming = null;
-      if (doc) await visit({ doc, address: reply.address + hash }, replaces);
+      coming.delete(frame);
+      if (doc && frame) await visit({ doc: places[at].doc, address: places[at].address }, replaces, () => view.do(() => {
+        const now = target();
+        if (!now || now.gone) return;
+        now.load(doc);
+        now.goal = { address: doc.address + hash };
+      }));
+      else if (doc) await visit({ doc, address: doc.address + hash }, replaces);
     } catch (error) {
-      if (mine !== coming) return;
-      coming = null;
+      if (!current()) return;
+      coming.delete(frame);
       failed(error);
     }
-    if (!coming && view.page) view.start();	// for the status line
-  }
-
-  // What to show for a reply that is a whole page.
-  function makeDocument(reply, files) {
-    const { address, status, bytes } = reply;
-    const type = reply.type.replace(/;.*/s, "").trim().toLowerCase();
-    if (!bytes.length)
-      throw new Error(`${address}\nThe server sent nothing${status === 200 ? "" : `, but the error ${status}`}.`);
-    if (/^image\/(gif|p?jpeg|jpg|(x-)?png|x-xbitmap|x-xbm)$/.test(type)) {
-      files.keep(address, reply);
-      return { files, charset: charset("windows-1252"),
-        html: `<TITLE>${address.replace(/.*\//s, "").replace(/[<&]/g, "")}</TITLE><IMG SRC="${address.replaceAll('"', "%22")}">` };
-    }
-    const { text, charset: inside } = read(bytes, reply.type);
-    const html = /^(text\/html|application\/xhtml\+xml)$/.test(type)
-      || !type.startsWith("text/") && /^\s*<(!|html|head|title|body)/i.test(text.slice(0, 1000));
-    if (!html && !/^text\/|^$|^application\/(x-)?javascript$/.test(type))
-      throw new Error(`${address}\nThis is a file of type ${type}, which cannot be shown here.`);
-    return { files, charset: inside, html: html ? text : `<PLAINTEXT>${text}` };
+    if (!coming.size && view.page) view.start();	// for the status line
   }
 
   const visitHome = () => load({ address: HOME, asOf: "" });
@@ -304,8 +307,8 @@
     if (!place) return visitHome();
     place.doc.files.forget();
     if (place.address.startsWith("file:")) {
-      await draw(place.doc, place.address);
-      return view.start();
+      if (await draw(place)) view.start();
+      return;
     }
     const { address, doc: { files: { asOf } } } = place;
     load({ address, asOf, replaces: true });
@@ -329,8 +332,9 @@
     const [file] = event.target.files;
     if (!file) return;
     const { text, charset } = read(new Uint8Array(await file.arrayBuffer()));
-    stop();
-    visit({ doc: { html: text, charset, files: filesOf("") }, address: `file:///${encodeURIComponent(file.name)}` });
+    stopAll();
+    const address = `file:///${encodeURIComponent(file.name)}`;
+    visit({ doc: { address, html: text, charset, files: filesOf("") }, address });
   });
 
   try {
