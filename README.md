@@ -31,9 +31,13 @@ Both READMEs mention `ns/`, the original source release. It is not in this repos
 
 ## Licence
 
-Netscape's code, and the changes to it, are under the Netscape Public License 1.0
-([`LICENSE`](layout98/LICENSE), the same in both folders). The fonts and the image, compression and
-drawing libraries have licences of their own, listed in
+Netscape Public License 1.0: see [`LICENSE`](LICENSE). It covers Netscape's code, the changes
+to it, and everything written for this project, including files that have no room for a
+notice, such as tests, sample pages and pictures. [`CHANGES.md`](CHANGES.md) lists what was
+changed in Netscape's code, and when.
+
+Some parts come from others and keep their own licences: the fonts, libjpeg, libpng, zlib,
+`stb` and the few files whose own notice says so. See
 [`layout98/README.md`](layout98/README.md#what-is-here).
 
 This project is not connected with or endorsed by Netscape or Mozilla. The licence gives
