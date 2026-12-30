@@ -1,0 +1,118 @@
+/* The window around the page, as Netscape 4 looked on Unix.  Sizes, fonts and colours
+   are those of cmd/xfe/resources; the shadows are what Motif makes of its grey. */
+@font-face { font-family: "Window Sans"; src: url("fonts/LiberationSans-Regular.ttf"); }
+
+:root { --grey: #c0c0c0; --light: #e4e4e4; --dark: #6a6a6a; --pressed: #a3a3a3;
+        --out: var(--light) var(--dark) var(--dark) var(--light);
+        --in: var(--dark) var(--light) var(--light) var(--dark); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+       font: 12px/14px "Window Sans", Helvetica, Arial, sans-serif; background: var(--grey); color: #000; }
+button, select, input, textarea { font: inherit; color: inherit; border-radius: 0; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid #000; outline-offset: -1px; }
+
+/* ---- the toolbars, each with a tab that folds it away ---- */
+.bar { display: flex; }
+.bar > .items { flex: 1; min-width: 0; display: flex; align-items: center; padding: 1px;
+                border: 1px solid; border-color: var(--out); }
+.tab { flex: none; width: 13px; padding: 0; border: 1px solid; border-color: var(--out);
+       background: url("icons/DTB_top.gif") 1px 1px no-repeat,
+                   url("icons/DTB_vertical.gif") 1px 9px / 9px 3px repeat-y content-box var(--grey); }
+.tab:hover { background-image: url("icons/DTB_top_mo.gif"), url("icons/DTB_vertical_mo.gif"); }
+.bar.folded { display: inline-flex; }
+.bar.folded > .items { display: none; }
+.bar.folded > .tab { width: 48px; height: 12px;
+       background: url("icons/DTB_left.gif") 1px 1px no-repeat,
+                   url("icons/DTB_horizontal.gif") 11px 1px repeat-x content-box var(--grey); }
+.bar.folded > .tab:hover { background-image: url("icons/DTB_left_mo.gif"), url("icons/DTB_horizontal_mo.gif"); }
+#toolbox.folded { display: flex; flex-wrap: wrap; }
+#toolbox.folded .bar:not(.folded) { order: -1; flex: 0 0 100%; }
+
+/* ---- buttons: flat until the mouse is over them ---- */
+.tool { display: flex; flex-direction: column; align-items: center; min-width: 45px; padding: 2px 3px;
+        gap: 2px; border: 1px solid transparent; background: none; cursor: default; user-select: none; }
+.tool::before { content: ""; width: 23px; height: 21px; background: var(--up) center no-repeat; }
+.tool:hover { color: #00f; border-color: var(--out); }
+.tool:hover::before { background-image: var(--over); }
+.tool:active, .tool[aria-pressed=true] { border-color: var(--in); background: var(--pressed); }
+.tool:active { padding: 3px 2px 1px 4px; }
+.tool:active::before { background-image: var(--down); }
+.tool:disabled { color: #777; border-color: transparent; background: none; padding: 2px 3px; }
+.tool:disabled::before { background-image: var(--off); }
+.gap { flex: 0 1 20px; }
+
+#back { --up: url("icons/TB_Back.gif"); --over: url("icons/TB_Back.mo.gif"); --down: url("icons/TB_Back.md.gif"); --off: url("icons/TB_Back.i.gif"); }
+#forward { --up: url("icons/TB_Forward.gif"); --over: url("icons/TB_Forward.mo.gif"); --down: url("icons/TB_Forward.md.gif"); --off: url("icons/TB_Forward.i.gif"); }
+#reload { --up: url("icons/TB_Reload.gif"); --over: url("icons/TB_Reload.mo.gif"); --down: url("icons/TB_Reload.md.gif"); --off: url("icons/TB_Reload.i.gif"); }
+#home { --up: url("icons/TB_Home.gif"); --over: url("icons/TB_Home.mo.gif"); --down: url("icons/TB_Home.md.gif"); --off: url("icons/TB_Home.i.gif"); }
+#search { --up: url("icons/TB_Search.gif"); --over: url("icons/TB_Search.mo.gif"); --down: url("icons/TB_Search.md.gif"); --off: url("icons/TB_Search.i.gif"); }
+#edit { --up: url("icons/TB_EditPage.gif"); --over: url("icons/TB_EditPage.mo.gif"); --down: url("icons/TB_EditPage.md.gif"); --off: url("icons/TB_EditPage.i.gif"); }
+#open { --up: url("icons/ed_open.gif"); --over: url("icons/ed_open.mo.gif"); --down: url("icons/ed_open.md.gif"); --off: url("icons/ed_open.i.gif"); }
+#print { --up: url("icons/TB_Print.gif"); --over: url("icons/TB_Print.mo.gif"); --down: url("icons/TB_Print.md.gif"); --off: url("icons/TB_Print.i.gif"); }
+#stop { --up: url("icons/TB_Stop.gif"); --over: url("icons/TB_Stop.mo.gif"); --down: url("icons/TB_Stop.md.gif"); --off: url("icons/TB_Stop.i.gif"); }
+
+/* ---- the logo: 35 pictures side by side, 150 ms each; the first is for standing still ---- */
+.logo { flex: none; margin-left: auto; padding: 0; border: 1px solid; border-color: var(--out);
+        width: 42px; height: 42px; background: url("icons/AnimHuge.png") 0 0; }
+.logo:active { border-color: var(--in); }
+#location .logo { width: 22px; height: 22px; background-image: url("icons/AnimSm.png"); }
+#navigation:not(.folded) ~ #location .logo { display: none; }
+.busy .logo { animation: logo 5.25s steps(35) infinite; --end: -1400px; }
+.busy #location .logo { --end: -700px; }
+@keyframes logo { to { background-position-x: var(--end); } }
+
+/* ---- the location ---- */
+#go { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center; padding: 1px 3px; }
+#proxy { width: 16px; height: 16px; cursor: grab; background: url("icons/LocationProxy.gif"); }
+#proxy:hover { background-image: url("icons/LocationProxy.mo.gif"); }
+#label { width: 52px; text-align: right; }
+#address { flex: 1 1 140px; min-width: 0; height: 24px; padding: 2px 5px; border: 2px solid;
+           border-color: var(--in); background: #fff; font: 12px "Page Mono", monospace; }
+#go > label:last-child { margin-left: 4px; white-space: nowrap; }
+#when { height: 24px; margin-left: 2px; padding: 0 4px; border: 2px solid; border-color: var(--out); background: var(--grey); }
+#when:hover { background-color: #c8c8c8; }
+
+/* ---- the page and its source ---- */
+main { flex: 1; min-height: 0; display: flex; }
+#source { width: 34%; min-width: 160px; max-width: 80%; resize: horizontal; padding: 5px; border: 2px solid;
+          border-color: var(--in); font: 12px/1.35 "Page Mono", monospace; background: #fff; }
+#window { flex: 1; min-width: 0; border: 2px solid; border-color: var(--in); background: var(--grey); }
+#window:not(.frameset) { overflow: auto scroll; }
+#error { margin: 0; padding: 6px 8px; border: 1px solid #900; background: #fff; color: #900;
+         font: 12px/1.35 "Page Mono", monospace; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
+
+/* ---- the status bar ---- */
+footer { flex: none; display: flex; gap: 2px; padding: 2px; border: 1px solid; border-color: var(--out); }
+footer > div { height: 18px; border: 1px solid; border-color: var(--in); line-height: 16px; }
+#progress { flex: none; position: relative; width: 100px; text-align: center; overflow: hidden; }
+#progress > i { position: absolute; inset: 0 auto 0 0; width: var(--done, 0%); background: #999; }
+#progress > span { position: relative; }
+/* Nobody knows how long: 2% every 100 ms, there and back. */
+#progress.waiting > i { width: 20%; animation: wait 4s steps(40) infinite alternate; }
+@keyframes wait { from { left: 0; } to { left: 80%; } }
+#status { flex: 1; min-width: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Netscape could show its toolbar as pictures only, too. */
+@media (max-width: 560px) {
+  .tool { min-width: 0; font-size: 0; line-height: 0; gap: 0; }
+  .gap { flex-basis: 6px; }
+  .logo { width: 22px; height: 22px; background-image: url("icons/AnimSm.png"); }
+  .busy .logo { --end: -700px; }
+  main { flex-direction: column; }
+  #source { width: 100%; max-width: none; height: 35%; resize: none; }
+}
+@media (max-width: 380px) { .gap { flex-basis: 0; } #label { display: none; } }
+@media (pointer: coarse) { #address, #when { height: 30px; font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) {
+  .busy .logo, #progress.waiting > i { animation: none; }
+}
+
+/* On paper there is only the page. */
+@media print {
+  #toolbox, footer, #error, #source { display: none !important; }
+  body { height: auto; display: block; background: none; }
+  main { display: block; }
+  #window, #window:not(.frameset) { border: 0; overflow: visible; }
+}

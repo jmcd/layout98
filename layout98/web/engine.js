@@ -23,6 +23,7 @@ function askPerson(kind, text, usual) {
 }
 
 const NOTHING = { status: 0, type: "", bytes: new Uint8Array(0) };
+const STOPPED = { ...NOTHING };
 const NO_FILES = { ready: () => NOTHING };
 
 // Gives open(html, options), where html is bytes.  It returns a Page.
@@ -38,6 +39,7 @@ const NO_FILES = { ready: () => NOTHING };
 //   ready(request)     at once, or null if it takes time; the other two are then used
 //   fetch(request)     a promise of the reply
 //   fetchNow(request)  the reply, however long that takes; the page can do nothing else
+//   stop()             drop what is being fetched; only Page.stop() needs it
 export async function loadEngine(read = fetchBytes) {
   const [code, ...fonts] = await Promise.all(
     [read("layout98.wasm"), ...FONTS.map(name => read(`fonts/${name}`))]);
@@ -418,6 +420,7 @@ export class Page extends Frame {
   #unasked = [];		// ids of requests that nobody has been asked for
   #arrived = [];		// [id, reply], not yet given to the page
   #waiting;			// the timer until onFiles
+  #stopped = false;		// whether nothing more is fetched, for now
 
   constructor(engine, messages, files, charset) {
     super(null, engine, { id: 1 });
@@ -556,7 +559,7 @@ export class Page extends Frame {
     for (const id of [...this.#unasked.splice(0), ...this.#collect()]) {
       if (!this.#requests.has(id)) continue;		// fetchNow got it
       const { request, frame } = this.#requests.get(id), files = this.#filesFor(frame);
-      const reply = files.ready(request);
+      const reply = files.ready(request) ?? (this.#stopped ? STOPPED : null);
       if (reply) this.#arrived.push([id, reply]);
       else files.fetch(request).then(reply => this.#came(id, reply), () => this.#came(id, NOTHING));
     }
@@ -597,6 +600,7 @@ export class Page extends Frame {
   // The first page of a frame.
   #documentFor({ address }, reply, frame) {
     const files = this.#filesFor(frame.parent);
+    if (reply === STOPPED) return emptyDocument(address, files);
     if (reply.status === 200 && !reply.bytes.length) return emptyDocument(reply.address ?? address, files);
     try {
       if (reply.problem) throw new Error(reply.problem);
@@ -614,7 +618,7 @@ export class Page extends Frame {
     const { request, frame } = this.#requests.get(id), files = this.#filesFor(frame);
     let reply = this.#arrived.find(([other]) => other === id)?.[1];
     try {
-      reply ??= files.ready(request) ?? files.fetchNow(request);
+      reply ??= files.ready(request) ?? (this.#stopped ? STOPPED : files.fetchNow(request));
     } catch (error) {
       this.messages.push(`${request.address}: ${error.message}`);
     }
@@ -634,6 +638,20 @@ export class Page extends Frame {
     for (const frame of this.all()) frame.fillMore();
     this.refresh();
     return next;
+  }
+
+  // Go on without the files that have not come, and without those that turn out to be
+  // needed on the way; what the page asks for after that is fetched again.
+  stop() {
+    const all = new Set([...this.#requests.values()].map(({ frame }) => this.#filesFor(frame)));
+    this.#stopped = true;
+    try {
+      this.#arrived.push(...[...this.#requests.keys()].map(id => [id, STOPPED]));
+      this.timers();
+    } finally {
+      this.#stopped = false;
+    }
+    for (const files of all) files.stop?.();
   }
 
   // The text for the bottom of the window: a link's address, or a script's words.

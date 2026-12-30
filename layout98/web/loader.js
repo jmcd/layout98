@@ -29,6 +29,7 @@ async function inTurn(work) {
 export class Files {
   #kept = new Map();		// address -> { reply } or { coming }, the oldest first
   #size = 0;
+  #stop = new AbortController();
 
   // asOf is a date, such as 19980401, to see the Web as the Web Archive had it
   // around then; "" is today.
@@ -39,17 +40,27 @@ export class Files {
 
   // The same file asked for twice is fetched once, but a page for a frame anew.
   fetch(request) {
-    if (request.kind === "frame") return inTurn(() => this.send(request));
+    const { signal } = this.#stop;
+    if (request.kind === "frame") return inTurn(() => this.send(request, signal));
     const address = bare(request.address), kept = this.#kept.get(address);
     if (kept) return kept.coming ?? Promise.resolve(kept.reply);
-    const coming = inTurn(() => this.ready(request) ?? this.send(request)).then(reply => {
+    const coming = inTurn(() => this.ready(request) ?? this.send(request, signal)).then(reply => {
       // Unless fetchNow was faster, or it was dropped by a reload.
       if (this.#kept.get(address) === entry) this.keep(address, reply);
       return this.ready(request) ?? reply;
+    }, error => {
+      if (this.#kept.get(address) === entry) this.#kept.delete(address);
+      throw error;
     });
     const entry = { coming };
     this.#kept.set(address, entry);
     return coming;
+  }
+
+  // Drop what is being fetched; whoever waits for it gets an error.
+  stop() {
+    this.#stop.abort();
+    this.#stop = new AbortController();
   }
 
   // Without returning to the browser, so the tab stands still until it is here.

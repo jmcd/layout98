@@ -5,70 +5,82 @@
 <title>layout98</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="view.css">
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; display: flex; flex-direction: column;
-         font: 14px/1.4 system-ui, sans-serif; background: #c0c0c0; color: #000; }
-  header { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 8px 12px; }
-  h1 { font-size: 16px; margin: 0 8px 0 0; }
-  #go { flex: 1; min-width: 240px; display: flex; gap: 8px; align-items: center; }
-  #address { flex: 1; min-width: 100px; padding: 3px 8px; border: 1px solid #555; background: #fff;
-             color: #000; font: inherit; }
-  main { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 12px; }
-  #source { width: 34%; min-width: 160px; max-width: 80%; resize: horizontal; padding: 8px;
-            border: 1px solid #555; font: 13px/1.45 ui-monospace, monospace; background: #fff; color: #000; }
-  #source[hidden] { display: none; }
-  #window:not(.frameset) { overflow: auto scroll; }
-  #window { flex: 1; min-width: 0;
-            border: 1px solid #555; background: #fff; }
-  footer { display: flex; gap: 16px; padding: 4px 12px 6px; min-height: 30px; }
-  #link { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #status { font-variant-numeric: tabular-nums; }
-  #error { margin: 0 12px 8px; padding: 8px; border: 1px solid #900; background: #fff; color: #900;
-           white-space: pre-wrap; max-height: 30vh; overflow: auto; }
-  @media (max-width: 700px) {
-    main { flex-direction: column; }
-    #source { width: 100%; max-width: none; height: 35%; resize: none; }
-  }
-</style>
-<header>
-  <h1>Netscape’s 1998 layout engine</h1>
-  <button id="back" disabled>Back</button>
-  <button id="forward" disabled>Forward</button>
-  <button id="home">Home</button>
-  <button id="reload">Reload</button>
-  <form id="go">
-    <input id="address" aria-label="Address" spellcheck="false" autocapitalize="off"
-      placeholder="An address, such as home.netscape.com">
-    <button>Go</button>
-    <label>as of <select id="when">
-      <option value="">today
-      <option value="19961201">1996
-      <option value="19970701">1997
-      <option value="19980401">1998
-      <option value="19990401">1999
-      <option value="20000401">2000
-      <option value="20010401">2001
-    </select></label>
-  </form>
-  <label><input type="checkbox" id="show"> HTML</label>
-  <label>Open a file: <input type="file" id="file" accept=".html,.htm,.txt,text/html"></label>
+<link rel="stylesheet" href="window.css">
+<body class="busy">
+<h1 class="unseen">Netscape’s 1998 layout engine</h1>
+<header id="toolbox">
+  <div class="bar" id="navigation" role="group" aria-label="Navigation Toolbar">
+    <button class="tab" aria-label="Navigation Toolbar" aria-expanded="true" title="Hide the Navigation Toolbar"></button>
+    <div class="items">
+      <button class="tool" id="back" disabled title="Go to previous page"
+        data-hint="Return to the previous page in History list">Back</button>
+      <button class="tool" id="forward" disabled title="Go to next page"
+        data-hint="Go to the next page in History list">Forward</button>
+      <button class="tool" id="reload" title="Reload this page from the server"
+        data-hint="Reload the current page">Reload</button>
+      <span class="gap"></span>
+      <button class="tool" id="home" title="Go to the Home page" data-hint="Go to the Home page">Home</button>
+      <button class="tool" id="search" disabled title="The search page that Netscape opened is gone">Search</button>
+      <span class="gap"></span>
+      <button class="tool" id="edit" aria-pressed="false" aria-controls="source" title="Show the HTML of this page, to change it"
+        data-hint="Edit the current page or frame set">Edit</button>
+      <button class="tool" id="open" title="Open an HTML file from this computer"
+        data-hint="Open an HTML file from this computer">Open</button>
+      <span class="gap"></span>
+      <button class="tool" id="print" title="Print this page" data-hint="Print this page">Print</button>
+      <span class="gap"></span>
+      <button class="tool" id="stop" disabled title="Stop the current transfer (Esc)"
+        data-hint="Stop the current transfer">Stop</button>
+      <button class="logo" aria-label="Mozilla’s home page" title="Go to Mozilla’s Home"
+        data-hint="Mozilla’s home page"></button>
+    </div>
+  </div>
+  <div class="bar" id="location" role="group" aria-label="Location Toolbar">
+    <button class="tab" aria-label="Location Toolbar" aria-expanded="true" title="Hide the Location Toolbar"></button>
+    <div class="items">
+      <form id="go">
+        <span id="proxy" draggable="true" title="Drag this to create a link to this page"
+          data-hint="Drag this to create a link to this page"></span>
+        <span id="label" aria-hidden="true">Location:</span>
+        <input id="address" aria-label="Location" spellcheck="false" autocapitalize="off" autocomplete="off"
+          enterkeyhint="go" placeholder="An address, such as home.netscape.com">
+        <label>as of <select id="when" title="The year to see pages from, as the Web Archive kept them">
+          <option value="">today
+          <option value="19961201">1996
+          <option value="19970701">1997
+          <option value="19980401">1998
+          <option value="19990401">1999
+          <option value="20000401">2000
+          <option value="20010401">2001
+        </select></label>
+      </form>
+      <button class="logo" aria-label="Mozilla’s home page" title="Go to Mozilla’s Home"
+        data-hint="Mozilla’s home page"></button>
+    </div>
+  </div>
 </header>
+<input type="file" id="file" hidden accept=".html,.htm,.txt,text/html">
 <pre id="error" role="alert" hidden></pre>
 <main>
   <textarea id="source" hidden aria-label="HTML source" spellcheck="false"></textarea>
   <div id="window" tabindex="0" aria-label="The drawn page"></div>
 </main>
-<footer><span id="link"></span><span id="status" role="status">Loading…</span></footer>
+<footer>
+  <div id="progress" class="waiting" aria-hidden="true"><i></i><span></span></div>
+  <div id="status">Loading…</div>
+  <span id="news" class="unseen" role="status"></span>
+</footer>
 <script type="module">
   import { loadEngine } from "./engine.js";
   import { read } from "./charset.js";
   import { emptyDocument, makeDocument } from "./document.js";
   import { Files } from "./loader.js";
+  import { Toolbars } from "./toolbars.js";
   import { View } from "./view.js";
 
   const $ = id => document.getElementById(id);
   const source = $("source"), pane = $("window");
+  const bars = new Toolbars();
   const HOME = new URL("pages/index.html", location.href).href;
   let openPage;
 
@@ -105,9 +117,9 @@
   });
 
   async function arrive(place, change) {
-    $("back").disabled = at <= 0;
-    $("forward").disabled = at >= places.length - 1;
-    $("address").value = place.address;
+    bars.enable("back", at > 0);
+    bars.enable("forward", at < places.length - 1);
+    bars.arrived(place.address);
     chooseDate(place.doc.files.asOf);
     showError(null);
     if (place.doc !== shown) {
@@ -121,18 +133,33 @@
   }
 
   // ---- drawing ----
-  let shown, drawn = {}, latest = 0, timer, took;
+  let shown, drawn = {}, latest = 0, timer;
+  let most = 0;		// files that the page has waited for at once
 
   // After anything happens to the page, which may have run scripts.
   function update(page, link) {
     document.title = page.title ? `${page.title} – layout98` : "layout98";
-    if (!coming.size) $("status").textContent = page.loading ? `${page.loading} more to load`
-      : `${page.width} × ${page.height}, ${took} ms`;
-    $("link").textContent = page.status || (link === "" ? "Submit form" : "");
+    showProgress();
+    bars.say(page.status || (link === "" ? "Submit form" : ""));
     const said = page.messages.splice(0).join("\n");
     if (!said) return;
     const lines = `${$("error").textContent}\n${said}`.trim().split("\n");
     showError(new Error(lines.slice(-12).join("\n")));
+  }
+
+  // What is on its way: pages first, then the files of the one on show.
+  let outcome = "Document: Done.";
+  function showProgress(news) {
+    const left = view.page?.loading ?? 0;
+    most = left && Math.max(most, left);
+    if (coming.size) bars.loading([...coming.values()].at(-1).news);
+    else if (left) bars.loading(`Transferring data: ${left} more to load`, 1 - left / most);
+    else {
+      if (news) outcome = news;
+      bars.idle(outcome);
+      return;
+    }
+    outcome = "Document: Done.";
   }
 
   // Its size without the border: of its scroll bar, there may be one or not.
@@ -146,7 +173,6 @@
     if (!openPage) return false;
     const { width, height } = room(), { bar } = View;
     if (width <= bar || !height) return false;
-    const start = performance.now();
     try {
       showError(null);
       // The old page stays in use while this one is made, but no longer than that.
@@ -167,7 +193,8 @@
       }
       shown = doc;
       drawn = { width, height };
-      took = Math.round(performance.now() - start);
+      most = 0;
+      outcome = "Document: Done.";
       return true;
     } catch (error) {
       if (mine === latest) {
@@ -179,7 +206,7 @@
   }
 
   function failed(error) {
-    $("status").textContent = "Not drawn";
+    showProgress("Document: Not loaded.");
     showError(error);
   }
   function showError(error) {
@@ -260,8 +287,10 @@
     const target = () => frame?.page === view.page ? frame
       : path.reduce((parent, i) => parent?.frames.find(({ place }) => place.index === i), view.page);
     const current = () => coming.get(frame) === mine && (!frame || target() && !target().gone);
+    mine.news = URL.canParse(address) && new URL(address).host
+      ? `Connect: Contacting host: ${new URL(address).host}...` : `Loading ${address}...`;
     coming.set(frame, mine);
-    $("status").textContent = `Loading ${address}…`;
+    showProgress();
     try {
       const reply = /^about:/i.test(address) ? null : await files.send({ address, ...request }, mine.signal);
       if (!current()) return;
@@ -281,7 +310,15 @@
       coming.delete(frame);
       failed(error);
     }
-    if (!coming.size && view.page) view.start();	// for the status line
+    if (!coming.size && view.page) view.start();	// for the status bar
+  }
+
+  // The Stop button: pages on their way, and the files of the one on show.
+  function stopLoading() {
+    if ($("stop").disabled) return;
+    stopAll();
+    view.do(() => view.page.stop());
+    showProgress("Document: Stopped.");
   }
 
   const visitHome = () => load({ address: HOME, asOf: "" });
@@ -323,7 +360,17 @@
     if (/^https?:/.test($("address").value) && !address.startsWith(location.origin)) goTo($("address").value);
   });
   $("reload").addEventListener("click", reload);
-  $("show").addEventListener("change", () => { source.hidden = !$("show").checked; });
+  $("stop").addEventListener("click", stopLoading);
+  addEventListener("keydown", event => { if (event.key === "Escape") stopLoading(); });
+  $("edit").addEventListener("click", () => {
+    source.hidden = !source.hidden;
+    $("edit").setAttribute("aria-pressed", !source.hidden);
+    if (!source.hidden) source.focus();
+  });
+  $("print").addEventListener("click", () => print());
+  for (const logo of document.querySelectorAll(".logo"))
+    logo.addEventListener("click", () => load({ address: "http://www.mozilla.org/", asOf: $("when").value }));
+  $("open").addEventListener("click", () => $("file").click());
   $("back").addEventListener("click", () => history.back());
   $("forward").addEventListener("click", () => history.forward());
   $("home").addEventListener("click", visitHome);
@@ -341,7 +388,6 @@
     openPage = await loadEngine();
     await visitHome();
   } catch (error) {
-    $("status").textContent = "Not loaded";
-    showError(error);
+    failed(error);
   }
 </script>

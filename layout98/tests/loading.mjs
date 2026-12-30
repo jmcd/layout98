@@ -268,6 +268,62 @@ document.open(); document.write('<BODY BGCOLOR=WHITE><IMG SRC=b.gif WIDTH=32 HEI
     globalThis.fetch = async () => { throw new TypeError("failed"); };
     assert.match((await files.send({ address: "http://b.test/" })).problem, /Is it still running/);
   },
+
+  async "Stop goes on without what has not come"() {
+    const files = new Held({ "now.js": "1" });
+    let stops = 0;
+    files.stop = () => { stops++; };
+    const page = await open(`<SCRIPT>function more() { document.images[0].src = "b.gif" }</SCRIPT>
+<IMG SRC=a.gif WIDTH=9 HEIGHT=9><SCRIPT SRC=a.js></SCRIPT><IMG SRC=late.gif>
+<SCRIPT>document.write('<SCRIPT SRC=later.js></' + 'SCRIPT><FORM><INPUT VALUE=on></FORM>')</SCRIPT>`, files);
+    assert.equal(page.controls().length, 0);
+    const before = files.asked.length;
+    page.stop();
+    assert.deepEqual([page.loading, stops, field(page)], [0, 1, "on"]);
+    assert.deepEqual([files.asked.length, files.now, page.messages], [before, [], []]);
+    page.stop();		// nothing left to stop
+    assert.deepEqual([page.loading, stops], [0, 1]);
+  },
+
+  async "after Stop, scripts can load again"() {
+    const files = new Held({});
+    const page = await open(`<BODY onLoad="document.images[0].src = 'c.gif'"><IMG SRC=a.gif WIDTH=9 HEIGHT=9>
+<FORM><INPUT TYPE=button onClick="document.images[0].src = 'b.gif'"></FORM>`, files);
+    page.stop();
+    assert.deepEqual(files.asked.map(({ address }) => address), [`${SITE}a.gif`]);
+    page.click(0);
+    page.timers();
+    assert.equal(files.asked.at(-1).address, `${SITE}b.gif`);
+    assert.equal(page.loading, 1);
+  },
+
+  async "Stop leaves frames that have not come empty"() {
+    const files = new Held({ "b.html": "<BODY><FORM><INPUT VALUE=b></FORM>" });
+    const page = await open("<FRAMESET COLS='*,*'><FRAME SRC=a.html><FRAME SRC=b.html></FRAMESET>", files);
+    await files.come(page, "b.html");
+    page.stop();
+    assert.deepEqual([page.loading, page.messages], [0, []]);
+    assert.deepEqual(page.frames.map(frame => frame.controls().length), [0, 1]);
+  },
+
+  async "the loader drops what is on its way, and can fetch it later"() {
+    const files = new Files(), signals = [];
+    globalThis.fetch = (url, { signal }) => new Promise((done, fail) => {
+      signals.push(signal);
+      signal.addEventListener("abort", () => fail(signal.reason));
+      if (signal.aborted) fail(signal.reason);
+    });
+    // One more than go at once.
+    const waiting = [1, 2, 3, 4, 5].map(n => files.fetch({ address: `http://a.test/${n}`, kind: n === 1 ? "frame" : "image" }));
+    await sleep(0);
+    assert.equal(signals.length, 4);
+    files.stop();
+    const ends = await Promise.allSettled(waiting);
+    assert.deepEqual(ends.map(({ status }) => status), Array(5).fill("rejected"));
+    const calls = proxy(() => ({ headers: { "X-Status": "200", "X-Address": "http://a.test/2" }, body: "ok" }));
+    assert.equal((await files.fetch({ address: "http://a.test/2", kind: "image" })).status, 200);
+    assert.equal(calls.length, 1);
+  },
 };
 
 // Stands for the browser's fetch and the server.  Returns the list of calls.

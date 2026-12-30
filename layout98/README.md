@@ -4,7 +4,7 @@ Netscape's HTML parser and layout engine from the 1998-03-31 source release,
 with a small front end. `make serve` opens pages from the Web in a browser, with the
 engine compiled to WebAssembly: type an address, or choose a year to see a page as the
 Web Archive kept it. Pictures, scripts, style sheets and frames load, links work and forms are
-sent. On 64-bit Linux, `render` draws a page to a PNG and
+sent. Around the page are the toolbars of Netscape Communicator 4 on Unix. On 64-bit Linux, `render` draws a page to a PNG and
 `boxes` prints where everything on it lands. Scripts run on `../js98`, Netscape's
 JavaScript engine from the same release.
 
@@ -28,11 +28,14 @@ that any web server can serve, though pages from the Web need `serve.py`; openin
 `index.html` as a file does not work.
 
 - `serve.py`: serves that folder, and fetches from the Web for it; see "The proxy".
-- `web/index.html`: the page. It fetches pages and keeps the history. Tick HTML to
+- `web/index.html`: the page. It fetches pages and keeps the history. Press Edit to
   edit the source; the page is laid out again when that or the width of the pane
   changes. The samples are in `web/pages/`.
+- `web/toolbars.js`, `web/window.css`, `web/icons/`: the window around the page; see
+  "The toolbars".
 - `web/loader.js`: gets files through `serve.py`, at most four at a time, and keeps
-  64 MB of them, so that Back and resizing fetch nothing. Reload forgets them.
+  64 MB of them, so that Back and resizing fetch nothing. Reload forgets them, and
+  `stop()` drops what is on its way.
 - `web/charset.js`: character sets.
 - `web/view.js`, `web/view.css`: shows a page, and passes on the mouse and keyboard.
 - `web/engine.js`: `loadEngine()` gives `open(bytes, {width, height, address, ask, files, charset})`,
@@ -101,6 +104,11 @@ layout that itself needs a file. The script is on the stack, so the browser cann
 returned to. `Page.fetchNow` then gets that file with a synchronous request, and the
 tab stands still meanwhile.
 
+**Stop**, or Esc, drops the pages on their way and, by `Page.stop()`, the files of the page
+on show. The page goes on without them: missing pictures get their icon, scripts are passed
+over, frames that have not come stay empty, and `onLoad` runs. What scripts ask for later is
+fetched. So is what was missing if the page is opened again, as by Reload or resizing.
+
 **Character sets.** Each frame has its own. The engine takes one byte per character. Pages in a set like that
 (Latin, Cyrillic, Greek and so on) go in unchanged, with a table of what the bytes mean
 (`host_unicode`), and their forms send the same bytes back. Text in any other, such as
@@ -119,10 +127,37 @@ match; then again with files that come late. `tests/interact.mjs` clicks links, 
 and submits forms, and checks what scripts make of it. `tests/loading.mjs` brings files
 one at a time, and tests `loader.js` and `charset.js`. `tests/frames.mjs` tests targets, forms
 and scripts between frames, going back, resizing, dragging edges and character sets. All
-run twice, the second time with AddressSanitizer. None needs the Internet. `index.html`
-and `view.js` have no automated test. They were tried in Chrome, with the samples and pages
-of 1996 to today, framed ones among them; `view.js` was tried in Firefox before scripts and
+run twice, the second time with AddressSanitizer. None needs the Internet. `index.html`,
+`toolbars.js` and `view.js` have no automated test. They were tried in Chrome, with the samples and
+pages of 1996 to today, framed ones among them; `view.js` was tried in Firefox before scripts and
 frames came.
+
+### The toolbars
+
+They follow Netscape's Motif front end, `ns/cmd/xfe`: the order of the buttons is that of
+`src/BrowserFrame.cpp`; labels, tips, fonts (Liberation for Helvetica and Courier) and sizes
+are from `resources`, and the shadows are worked out from the grey as Motif does.
+
+- A button is flat until the mouse is over it. The strip at the left of a toolbar folds it away.
+- The label before the address says "Go To:" once it is edited; Return goes there. The icon
+  beside it can be dragged, as a link to the page.
+- The status bar tells how loading goes, and what a link, button or script has to say. The bar in it
+  runs to and fro until the page has come, then shows how many of its files have.
+- Search is disabled, because the page it opened is gone.
+- Open, for a file, is from the Composer's toolbar, as there is no menu bar; "as of" is our own.
+- Left out: Images, which Netscape hides when it loads them by itself; Security, which
+  this release was built without; and Bookmarks.
+- In a narrow window the buttons are pictures only, a setting that Netscape had.
+
+**The logo** is the one in this release, the word "Animation" scattering into dots (`icons/anim/main`).
+Netscape kept its own, the N over the horizon, out of the source, and the licence (`LICENSE`, amendment
+III) gives no right to use that or the name as a trademark. Do not put it here. The placeholder and
+the icons came with the source and are under its licence, the NPL (`ns/cmd/xfe/icons/README`).
+The icons are copied unchanged. The logo's 35 pictures were put side by side with ImageMagick:
+
+    magick ns/cmd/xfe/icons/anim/main/AnimHuge*.gif +append -strip PNG8:AnimHuge.png
+
+and `AnimSm*.gif` likewise. As in Netscape, pressing it opens Mozilla's home page.
 
 ## The proxy
 
