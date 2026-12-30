@@ -4,7 +4,8 @@
 #   make asan       the same programs in build/asan (needs clang)
 #   make web        the WebAssembly page in build/wasm/web (needs Emscripten)
 #   make serve      the same, then serve it at http://localhost:$(PORT)/
-#   make check-web  draw tests/ in WebAssembly and compare the pixels; use -j8
+#   make check-web  draw tests/ in WebAssembly and compare the pixels, then click
+#                   links and submit forms there; use -j8
 CONFIG ?= debug
 PORT   ?= 8098
 # Emscripten's compiler, from PATH or else where emsdk was installed.
@@ -41,7 +42,7 @@ COMMON := $(filter-out $(PROGRAMS:%=$(OBJ)/host/%.o),$(OBJS))
 JSOBJS = $(filter-out %/js.o,$(wildcard $(JS98)/$(OBJ)/*/*.o))
 
 # net.h uses PRFileDesc but relies on others to have declared it.
-$(OBJ)/lib/libnet/mkparse.o: CPPFLAGS += -include prio.h
+$(OBJ)/lib/libnet/mkparse.o $(OBJ)/lib/libnet/mkutils.o: CPPFLAGS += -include prio.h
 
 $(OBJ)/host/font.o: CPPFLAGS += -DFONT_DIR='"$(if $(filter wasm%,$(CONFIG)),,$(CURDIR))/fonts"'
 
@@ -51,14 +52,16 @@ $(OBJ)/boxes $(OBJ)/render: $(OBJ)/%: $(OBJ)/host/%.o $(COMMON) js98
 
 # --fatal-warnings: the linker only warns when a call and its callee disagree,
 # and WebAssembly stops the program there.  The stack is as big as on Linux.
+# Every function that host/web.c does not keep to itself.
+ENTRIES := $(shell sed -n 's/^[a-zA-Z][a-zA-Z0-9 ]*[ *]\(web_[a-z_]*\).*/,_\1/p' host/web.c | tr -d '\n')
 WEBFLAGS := -Wl,--fatal-warnings -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker,node \
 	-sALLOW_MEMORY_GROWTH -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM \
-	-sEXPORTED_FUNCTIONS=_web_draw,_web_width,_web_height,_web_title,_malloc \
-	-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,ccall
-WEBFILES := $(wildcard web/*) $(wildcard fonts/*) LICENSE
+	-sEXPORTED_FUNCTIONS=_malloc,_free$(ENTRIES) \
+	-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,HEAP32,ccall
+WEBFILES := $(wildcard web/* web/*/*) $(wildcard fonts/*) LICENSE
 $(OBJ)/web/layout98.mjs: $(OBJ)/host/web.o $(COMMON) $(WEBFILES) js98
 	@mkdir -p $(@D)/fonts
-	cp web/* LICENSE $(@D)
+	cp -r web/* LICENSE $(@D)
 	cp fonts/* $(@D)/fonts
 	$(CC) $(CFLAGS) $(WEBFLAGS) -o $@ $< $(COMMON) $(JSOBJS) -lm
 
@@ -69,17 +72,19 @@ $(OBJ)/%.o: %.c Makefile
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -c -o $@ $<
 debug asan wasm wasm-asan:
 	$(MAKE) CONFIG=$@ all
-check: debug asan
-	tests/run.sh build/debug
-	tests/run.sh build/asan
+check: check-debug check-asan
+check-debug check-asan: check-%: %
+	tests/run.sh build/$*
 web: wasm
 serve: web
 	@echo "Open http://localhost:$(PORT)/ (Ctrl-C stops)"
 	@python3 -m http.server -b 127.0.0.1 -d build/wasm/web $(PORT)
-check-web: wasm wasm-asan
-	node tests/web.mjs build/wasm/web
-	node tests/web.mjs build/wasm-asan/web
+check-web: check-wasm check-wasm-asan
+check-wasm check-wasm-asan: check-%: %
+	node tests/web.mjs build/$*/web
+	node tests/interact.mjs build/$*/web
 clean:
 	rm -rf build
-.PHONY: all js98 debug asan wasm wasm-asan web serve check check-web clean
+.PHONY: all js98 debug asan wasm wasm-asan web serve check check-debug check-asan \
+	check-web check-wasm check-wasm-asan clean
 -include $(OBJS:.o=.d)

@@ -6,6 +6,7 @@
 typedef struct Font Font;
 extern Font *font_for(LO_TextAttr *attr);
 extern int font_pixels(LO_TextAttr *attr);
+extern int font_pixels_of(Font *f);
 extern int font_ascent(Font *f), font_descent(Font *f);
 extern int font_width(Font *f, const char *s, int len);
 extern int font_x_height(Font *f);

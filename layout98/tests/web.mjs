@@ -9,7 +9,7 @@ import { inflateSync } from "node:zlib";
 const web = resolve(process.argv[2]);
 process.chdir(new URL("..", import.meta.url).pathname);
 const { loadEngine } = await import(pathToFileURL(`${web}/engine.js`));
-const draw = await loadEngine(name => readFileSync(`${web}/${name}`));
+const open = await loadEngine(name => readFileSync(`${web}/${name}`));
 
 // 8-bit RGBA without interlacing, which is all that render writes.
 function readPng(path) {
@@ -50,7 +50,7 @@ for (const name of pages) {
   const address = `file:tests/${name}`;		// as render has it: frames show theirs
   let wrong;
   try {
-    const got = await draw(readFileSync(`tests/${name}`), { width: 640, height: 480, address });
+    const got = await open(readFileSync(`tests/${name}`), { width: 640, height: 480, address });
     wrong = compare(got, readPng(`tests/${name.replace(/html$/, "png")}`));
   } catch (error) {
     wrong = error.message;

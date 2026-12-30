@@ -10,6 +10,7 @@
 #include <sys/time.h>
 #include "xp.h"
 #include "net.h"
+#include "libevent.h"
 #include "libimg.h"
 #include "il_icons.h"
 #include "glhist.h"
@@ -32,7 +33,10 @@ URL_Struct *NET_CreateURLStruct(const char *url, NET_ReloadMethod reload)
 URL_Struct *NET_HoldURLStruct(URL_Struct *u) { u->ref_count++; return u; }
 void NET_FreeURLStruct(URL_Struct *u)
 {
-    if (u && --u->ref_count <= 0) { free(u->address); free(u); }
+    if (!u || --u->ref_count > 0) return;
+    free(u->address); free(u->referer); free(u->window_target);
+    free(u->post_data); free(u->post_headers); free(u->content_type);
+    free(u);
 }
 
 NET_StreamClass *NET_NewStream(char *name, MKStreamWriteFunc process,
@@ -49,6 +53,27 @@ NET_StreamClass *NET_NewStream(char *name, MKStreamWriteFunc process,
     s->abort = abort;
     s->is_write_ready = ready;
     return s;
+}
+
+/* The type of a file being sent.  None is known, so none is claimed. */
+NET_cinfo *NET_cinfo_find_type(char *uri)
+{
+    static NET_cinfo unknown;
+    unknown.is_default = TRUE;
+    return &unknown;
+}
+
+/*
+ * Offer an event to the page's scripts.  There are none yet, so nobody objects
+ * and whatever was waiting on the answer goes ahead.
+ */
+JSBool ET_SendEvent(MWContext *cx, LO_Element *e, JSEvent *event, ETClosureFunc fn, void *data)
+{
+    int32 type = event->type;
+
+    free(event);
+    if (fn) fn(cx, e, type, data, EVENT_OK);
+    return JS_TRUE;
 }
 
 /* -1: never visited. */
@@ -82,6 +107,7 @@ int INTL_NextCharIdxInText(int16 cs, unsigned char *s, int pos) { return pos + 1
 int INTL_PrevCharIdxInText(int16 cs, unsigned char *s, int pos) { return pos > 0 ? pos - 1 : 0; }
 int INTL_NthByteOfChar(int cs, char *s, int pos) { return 0; }
 int INTL_IsLeadByte(int cs, unsigned char c) { return 0; }
+int INTL_ColumnWidth(int cs, unsigned char *s) { return 1; }
 int INTL_CharClass(int cs, unsigned char *s) { return 0; }
 int INTL_KinsokuClass(int16 cs, unsigned char *s) { return 0; }
 const char *INTL_NonBreakingSpace(uint16 cs) { return "\240"; }
@@ -103,6 +129,10 @@ void INTL_UnicodeToStr(INTL_Encoding_ID enc, INTL_Unicode *u, uint32 n,
     while (n-- && --size) { *out++ = *u < 256 ? *u : '?'; u++; }
     *out = 0;
 }
+
+/* Submitting a form gives up without one, though INTL_GetCharCodeConverter then
+   says that there is nothing to convert. */
+CCCDataObject INTL_CreateCharCodeConverter(void) { static char none; return (CCCDataObject)&none; }
 
 char *XP_GetString(int id)
 {

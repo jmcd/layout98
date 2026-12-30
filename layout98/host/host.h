@@ -28,7 +28,34 @@ extern LO_Color draw_background;
 extern void draw_shadow_colors(LO_Color bg, LO_Color *top, LO_Color *bottom, LO_Color *select);
 extern void draw_bevel(int x, int y, int w, int h, int thick, LO_Color top, LO_Color bottom);
 
+/* While the page is open: */
+extern void draw_again(LO_FormElementStruct *form);
+extern void draw_forget(void *what);		/* a form or edge element, or a form's data */
+extern int  draw_changed(XP_Rect *r);
+extern int  draw_controls(LO_FormElementStruct **list, int max, XP_Rect *at);
+
 /* form.c */
-extern void form_measure(MWContext *cx, LO_FormElementStruct *form);
+extern void form_functions(ContextFuncs *f);
 extern void form_draw(LO_FormElementStruct *form, int x, int y);
+extern const char *form_text(LO_FormElementStruct *form);
+extern void form_type(LO_FormElementStruct *form, const char *text);
+extern void form_scroll(LO_FormElementStruct *form, int first, int left);
+extern void form_press(LO_FormElementStruct *form, int on);
+extern void form_choose(LO_FormElementStruct *form, int option, int on);
+extern void form_toggle(MWContext *cx, LO_FormElementStruct *form, int on);
+extern void form_click(MWContext *cx, LO_FormElementStruct *form);
+/* web/engine.js reads this as an array of 32-bit numbers, in this order. */
+typedef struct {
+    int32 x, y, width, height, type, form, layer, above, font_px, line, advance,
+	submits, first, left, on, browse, max, bar, wrap, rows, multiple, options;
+} FormInfo;
+extern void form_describe(LO_FormElementStruct *form, FormInfo *info);
+extern const char *form_option(LO_FormElementStruct *form, int i, int *on);
+
+/* event.c */
+extern const char *host_link;		/* the link under the mouse, or NULL */
+extern URL_Struct *host_request;	/* the page to load next, or NULL */
+extern int host_request_is_form;
+extern void host_mouse(MWContext *cx, int type, int x, int y);	/* a CL_EventType */
+extern void event_submit(MWContext *cx, LO_FormElementStruct *form);
 #endif

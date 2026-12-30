@@ -1,0 +1,19 @@
+/* The page and the real form controls laid over it; see view.js. */
+@font-face { font-family: "Page Mono"; src: url("fonts/LiberationMono-Regular.ttf"); }
+
+.page { position: relative; }
+.page canvas { display: block; touch-action: pan-x pan-y pinch-zoom; }
+.control { position: absolute; }
+.control:has(:focus-visible) { outline: 2px solid #000; outline-offset: -2px; }
+.control.small:has(:focus-visible) { outline-offset: 0; }
+
+/* The engine draws the control; this one is there to be used. */
+.control > * { position: absolute; margin: 0; border: 0; border-radius: 0; opacity: 0;
+               appearance: none; cursor: default; }
+.control option { padding: 0; min-height: 0; }
+
+/* Text being edited shows, at the place and size the engine draws it. */
+.control > .text { font-family: "Page Mono", monospace; background: #fff; color: #000; cursor: text;
+                   outline: none; resize: none; scrollbar-width: none; overflow-wrap: break-word; }
+.control > .text::-webkit-scrollbar { display: none; }
+.control > .text:focus { opacity: 1; }

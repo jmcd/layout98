@@ -154,6 +154,7 @@ Font *font_for(LO_TextAttr *attr)
 		   font_pixels(attr));
 }
 
+int font_pixels_of(Font *f) { return f->px; }
 int font_ascent(Font *f) { return f->ascent; }
 int font_descent(Font *f) { return f->descent; }
 int font_x_height(Font *f) { return -glyph(f, 'x')->y; }

@@ -4,19 +4,23 @@
 <meta name="viewport" content="width=device-width">
 <title>layout98</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="view.css">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; display: flex; flex-direction: column;
          font: 14px/1.4 system-ui, sans-serif; background: #c0c0c0; color: #000; }
-  header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 8px 12px; }
-  h1 { font-size: 16px; margin: 0; }
-  #status { margin-left: auto; font-variant-numeric: tabular-nums; }
-  main { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 12px 12px; }
+  header { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 8px 12px; }
+  h1 { font-size: 16px; margin: 0 8px 0 0; }
+  #address { flex: 1; min-width: 120px; padding: 3px 8px; border: 1px solid #555; background: #fff;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  main { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 12px; }
   #source { width: 34%; min-width: 160px; max-width: 80%; resize: horizontal; padding: 8px;
             border: 1px solid #555; font: 13px/1.45 ui-monospace, monospace; background: #fff; color: #000; }
   #window { flex: 1; min-width: 0; overflow: auto scroll;
             border: 1px solid #555; background: #fff; }
-  canvas { display: block; }
+  footer { display: flex; gap: 16px; padding: 4px 12px 6px; min-height: 30px; }
+  #link { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #status { font-variant-numeric: tabular-nums; }
   #error { margin: 0 12px 8px; padding: 8px; border: 1px solid #900; background: #fff; color: #900;
            white-space: pre-wrap; max-height: 30vh; overflow: auto; }
   @media (max-width: 700px) {
@@ -26,88 +30,186 @@
 </style>
 <header>
   <h1>Netscape’s 1998 layout engine</h1>
-  <label>Open a page: <input type="file" id="file" accept=".html,.htm,.txt,text/html"></label>
-  <span id="status" role="status">Loading…</span>
+  <button id="back" disabled>Back</button>
+  <button id="forward" disabled>Forward</button>
+  <button id="home">Home</button>
+  <span id="address" role="status" aria-label="Address"></span>
+  <label>Open a file: <input type="file" id="file" accept=".html,.htm,.txt,text/html"></label>
 </header>
 <pre id="error" role="alert" hidden></pre>
 <main>
-  <textarea id="source" aria-label="HTML source" spellcheck="false">
-&lt;TITLE>Welcome&lt;/TITLE>
-&lt;BODY BGCOLOR="#FFFFFF">
-&lt;H1>It is 1998 again&lt;/H1>
-&lt;P>&lt;FONT FACE="Arial" COLOR="#990000">Paste any HTML&lt;/FONT> on the
-left, or open a file. Netscape's own &lt;B>parser&lt;/B>, &lt;I>layout
-engine&lt;/I> and &lt;TT>compositor&lt;/TT> draw it here.
-&lt;HR>
-&lt;TABLE BORDER=2 CELLPADDING=6 ALIGN=RIGHT>
-&lt;TR BGCOLOR="#CCCCFF">&lt;TH>Browser&lt;TH>Year
-&lt;TR>&lt;TD>Navigator 2&lt;TD>1996
-&lt;TR>&lt;TD>Communicator 4&lt;TD>1997
-&lt;/TABLE>
-&lt;UL>
-&lt;LI>Tables, frames and forms work
-&lt;LI>&lt;A HREF="about:">Links&lt;/A> are drawn but not followed
-&lt;LI>Pictures, scripts and style sheets come later
-&lt;/UL>
-&lt;FORM>&lt;INPUT VALUE="A text field"> &lt;INPUT TYPE=SUBMIT VALUE="A button">&lt;/FORM>
-</textarea>
-  <div id="window" tabindex="0" aria-label="The drawn page"><canvas id="canvas" role="img"></canvas></div>
+  <textarea id="source" aria-label="HTML source" spellcheck="false"></textarea>
+  <div id="window" tabindex="0" aria-label="The drawn page"></div>
 </main>
+<footer><span id="link"></span><span id="status" role="status">Loading…</span></footer>
 <script type="module">
   import { loadEngine, encode, decode } from "./engine.js";
+  import { View } from "./view.js";
 
   const $ = id => document.getElementById(id);
-  const source = $("source"), pane = $("window"), canvas = $("canvas");
-  let draw, wanted = false, busy = false, drawnWidth = 0, timer;
+  const source = $("source"), pane = $("window");
+  const HOME = new URL("pages/index.html", location.href).href;
+  let openPage;
 
+  // ---- history ----
+  // A place is { doc, address, x, y }.  Places on one document, such as those
+  // reached by #anchors, share the doc: { html, filled }, where filled is what
+  // was put into its form controls when it was last on show.
+  // The browser's own history holds only a number, so its Back button works too.
+  let places = [], at = -1;
+
+  function leave() {
+    const place = places[at];
+    if (!place) return;
+    place.x = pane.scrollLeft;
+    place.y = pane.scrollTop;
+    if (shown === place.doc && view.page) place.doc.filled = view.page.filled();
+  }
+
+  async function visit(place) {
+    leave();
+    places.splice(at + 1, Infinity, place);
+    at = places.length - 1;
+    if (at) history.pushState(at, "");
+    else history.replaceState(at, "");
+    await arrive(place);
+  }
+
+  addEventListener("popstate", ({ state }) => {
+    leave();
+    loading++;		// whatever is on its way is no longer wanted
+    if (!places[state]) return visitHome();	// from before the page was reloaded
+    at = state;
+    arrive(places[at]);
+  });
+
+  async function arrive(place) {
+    $("back").disabled = at <= 0;
+    $("forward").disabled = at >= places.length - 1;
+    $("address").textContent = place.address;
+    showError(null);
+    if (place.doc !== shown && !await draw(place.doc, place.address)) return;
+    if (place !== places[at]) return;		// already somewhere else
+    if (place.y === undefined) Object.assign(place, { x: 0, y: 0 }, anchor(place.address));
+    pane.scrollTo(place.x, place.y);
+  }
+
+  const anchor = address => address.includes("#") ? view.page?.locate(address) : null;
+
+  // ---- drawing ----
+  let shown, drawnWidth = 0, latest = 0, timer;
+
+  // Returns whether it is on show; something newer may have overtaken it.
+  async function draw(doc, address) {
+    const mine = ++latest;
+    if (source.value !== doc.html) source.value = doc.html;
+    if (!openPage) return false;
+    const width = pane.clientWidth, height = pane.clientHeight;
+    if (!width || !height) return false;
+    const start = performance.now();
+    try {
+      const page = await openPage(encode(doc.html || " "), { width, height, address });
+      if (mine !== latest) return false;
+      const again = shown === doc && view.page;
+      const filled = again ? view.page.filled() : doc.filled;
+      if (filled) page.fill(filled);
+      const focused = view.show(page);
+      view.restoreScroll();
+      if (again) view.focus(focused);
+      shown = doc;
+      drawnWidth = width;
+      document.title = page.title ? `${page.title} – layout98` : "layout98";
+      $("status").textContent =
+        `${page.width} × ${page.height}, ${Math.round(performance.now() - start)} ms`;
+      showError(null);
+      return true;
+    } catch (error) {
+      if (mine === latest) {
+        shown = view.page = null;	// what is still on show belongs to another place
+        failed(error);
+      }
+      return false;
+    }
+  }
+
+  function failed(error) {
+    $("status").textContent = "Not drawn";
+    showError(error);
+  }
   function showError(error) {
     $("error").hidden = !error;
     $("error").textContent = error ? error.message : "";
   }
 
-  // One drawing at a time; whatever changed meanwhile is drawn after it.
-  async function redraw() {
-    wanted = true;
-    if (busy || !draw) return;
-    busy = true;
-    while (wanted) {
-      wanted = false;
-      const width = drawnWidth = pane.clientWidth, height = pane.clientHeight;
-      if (!width || !height) continue;
-      const start = performance.now();
-      try {
-        const page = await draw(encode(source.value || " "), { width, height });
-        canvas.width = page.width;
-        canvas.height = page.height;
-        canvas.getContext("2d").putImageData(new ImageData(page.pixels, page.width, page.height), 0, 0);
-        canvas.setAttribute("aria-label", page.title || "Untitled page");
-        document.title = page.title ? `${page.title} – layout98` : "layout98";
-        $("status").textContent =
-          `${page.width} × ${page.height}, ${Math.round(performance.now() - start)} ms`;
-        showError(null);
-      } catch (error) {
-        $("status").textContent = "Not drawn";
-        showError(error);
-      }
-    }
-    busy = false;
-  }
-  const redrawSoon = () => { clearTimeout(timer); timer = setTimeout(redraw, 150); };
-
-  source.addEventListener("input", redrawSoon);
+  const redrawSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => places[at] && draw(places[at].doc, places[at].address), 150);
+  };
+  source.addEventListener("input", () => {
+    if (!places[at]) return;
+    places[at].doc.html = source.value;
+    redrawSoon();
+  });
   new ResizeObserver(() => { if (pane.clientWidth !== drawnWidth) redrawSoon(); }).observe(pane);
+
+  // ---- going somewhere ----
+  const view = new View(pane, {
+    onRequest: follow,
+    onLink: link => { $("link").textContent = link === "" ? "Submit form" : link ?? ""; },
+    onError: failed,
+  });
+
+  function follow(request) {
+    const { address } = request, from = places[at];
+    if (request.isForm) return visit({ doc: { html: describe(request) }, address });
+    if (address.includes("#") && view.page.locate(address))
+      return visit({ doc: from.doc, address });
+    return load(address);
+  }
+
+  let loading = 0;
+  async function load(address) {
+    const mine = ++loading;
+    try {
+      if (!URL.canParse(address) || new URL(address).origin !== location.origin)
+        throw new Error(`${address}\nThis page is not on this server, and pages from the Web cannot be loaded yet.`);
+      const reply = await fetch(address);
+      if (!reply.ok) throw new Error(`${address}\n${reply.status} ${reply.statusText}`);
+      const html = decode(new Uint8Array(await reply.arrayBuffer()));
+      if (mine === loading) await visit({ doc: { html }, address });
+    } catch (error) {
+      if (mine === loading) showError(error);
+    }
+  }
+  const visitHome = () => load(HOME);
+
+  // There is nothing to send a form to, so show what would be sent.
+  function describe({ method, address, headers, body }) {
+    const text = decode(body), escape = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    return `<TITLE>Submitted form</TITLE>
+<BODY BGCOLOR="#FFFFFF">
+<H2>The form would send this</H2>
+<P>Nothing was sent: there is no server for it yet. Use Back to return to the form.
+<HR>
+<PRE>${escape(`${method} ${address}\n${headers}${text && `\n${text}`}`.replaceAll("\r\n", "\n"))}</PRE>
+<HR>`;
+  }
+
+  $("back").addEventListener("click", () => history.back());
+  $("forward").addEventListener("click", () => history.forward());
+  $("home").addEventListener("click", visitHome);
   $("file").addEventListener("click", event => { event.target.value = ""; });	// allow the same file again
   $("file").addEventListener("change", async event => {
     const [file] = event.target.files;
     if (!file) return;
-    source.value = decode(new Uint8Array(await file.arrayBuffer()));
-    pane.scrollTo(0, 0);
-    redraw();
+    const html = decode(new Uint8Array(await file.arrayBuffer()));
+    loading++;
+    visit({ doc: { html }, address: `file:///${encodeURIComponent(file.name)}` });
   });
 
   try {
-    draw = await loadEngine();
-    redraw();
+    openPage = await loadEngine();
+    await visitHome();
   } catch (error) {
     $("status").textContent = "Not loaded";
     showError(error);

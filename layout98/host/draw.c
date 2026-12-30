@@ -347,6 +347,19 @@ void IL_DisplayIcon(IL_GroupContext *img_cx, int number, int x, int y)
 typedef struct Widget { struct Widget *next; LO_Element *e; int x, y, shown; } Widget;
 static Widget *widgets;
 
+/* The part of the canvas that differs from what draw_changed last gave. */
+static XP_Rect changed;
+
+static void changed_rect(const XP_Rect *r)
+{
+    if (r->left >= r->right || r->top >= r->bottom) return;
+    if (changed.left >= changed.right) { changed = *r; return; }
+    if (r->left < changed.left) changed.left = r->left;
+    if (r->top < changed.top) changed.top = r->top;
+    if (r->right > changed.right) changed.right = r->right;
+    if (r->bottom > changed.bottom) changed.bottom = r->bottom;
+}
+
 static void place(LO_Element *e, int x, int y, int shown)
 {
     Widget **p, *w;
@@ -356,7 +369,7 @@ static void place(LO_Element *e, int x, int y, int shown)
     w->e = e; w->x = x; w->y = y; w->shown = shown;
 }
 
-static void forget(void *what)
+void draw_forget(void *what)
 {
     Widget **p = &widgets, *w;
 
@@ -373,19 +386,12 @@ static void DisplayFormElement(MWContext *cx, int where, LO_FormElementStruct *f
 	  !(form->ele_attrmask & LO_ELE_INVISIBLE));
 }
 
-static void GetFormElementValue(MWContext *cx, LO_FormElementStruct *form, XP_Bool remove)
-{
-    if (remove) forget(form);
-}
-
-void FE_FreeFormElement(MWContext *cx, LO_FormElementData *data) { if (data) forget(data); }
-
 static void DisplayEdge(MWContext *cx, int where, LO_EdgeStruct *edge)
 {
     place((LO_Element *)edge, edge->x + edge->x_offset, edge->y + edge->y_offset, 1);
 }
 
-static void FreeEdgeElement(MWContext *cx, LO_EdgeStruct *edge) { forget(edge); }
+static void FreeEdgeElement(MWContext *cx, LO_EdgeStruct *edge) { draw_forget(edge); }
 
 static void draw_edge(LO_EdgeStruct *e, int x, int y)
 {
@@ -419,7 +425,17 @@ static void draw_frame(Frame *f)
 /* ---- the compositor ---- */
 
 static void set_origin(CL_Drawable *d, int32 x, int32 y) { origin.x = x; origin.y = y; }
-static void set_clip(CL_Drawable *d, FE_Region region) { canvas_clip(region); }
+/* Whatever the compositor paints, it first clips to; so this is what changed. */
+static void set_clip(CL_Drawable *d, FE_Region region)
+{
+    XP_Rect box;
+
+    canvas_clip(region);
+    if (!region) return;
+    FE_GetRegionBoundingBox(region, &box);
+    changed_rect(&box);
+}
+
 static void restore_clip(CL_Drawable *d) { canvas_clip(NULL); }
 
 void draw_start(MWContext *cx)
@@ -433,6 +449,18 @@ void draw_start(MWContext *cx)
     d = CL_NewDrawable(host_width, host_height, CL_WINDOW, &table, &canvas);
     /* A frame rate of 0: composite when told to, not on a timer. */
     cx->compositor = CL_NewCompositor(d, NULL, 0, 0, host_width, host_height, 0);
+}
+
+static void draw_widget(Widget *p)
+{
+    XP_Rect r;
+
+    if (!p->shown) return;
+    if (p->e->type == LO_EDGE) draw_edge(&p->e->lo_edge, p->x, p->y);
+    else form_draw(&p->e->lo_form, p->x, p->y);
+    r.left = p->x; r.top = p->y;
+    r.right = p->x + p->e->lo_any.width; r.bottom = p->y + p->e->lo_any.height;
+    changed_rect(&r);
 }
 
 int draw_page(MWContext *cx, int w, int h)
@@ -458,12 +486,57 @@ int draw_page(MWContext *cx, int w, int h)
     CL_RefreshWindowRect(cx->compositor, &all);
 
     for (f = host_frames; f; f = f->next) draw_frame(f);
-    for (p = widgets; p; p = p->next) {
-	if (!p->shown) continue;
-	if (p->e->type == LO_EDGE) draw_edge(&p->e->lo_edge, p->x, p->y);
-	else form_draw(&p->e->lo_form, p->x, p->y);
-    }
+    for (p = widgets; p; p = p->next) draw_widget(p);
+    changed = all;
     return 1;
+}
+
+/* A control's state changed. */
+void draw_again(LO_FormElementStruct *form)
+{
+    Widget *p;
+
+    if (!canvas.px) return;
+    for (p = widgets; p; p = p->next)
+	if (p->e == (LO_Element *)form) draw_widget(p);
+}
+
+/* What changed since the last call, within the canvas.  0 if nothing did. */
+int draw_changed(XP_Rect *r)
+{
+    XP_Rect all;
+    Widget *p;
+
+    /* The compositor may have painted under a control. */
+    for (p = widgets; p; p = p->next)
+	if (p->x < changed.right && p->x + p->e->lo_any.width > changed.left &&
+	    p->y < changed.bottom && p->y + p->e->lo_any.height > changed.top) draw_widget(p);
+    all.left = all.top = 0; all.right = canvas.w; all.bottom = canvas.h;
+    XP_IntersectRect(&changed, &all, r);
+    memset(&changed, 0, sizeof changed);
+    return r->left < r->right && r->top < r->bottom;
+}
+
+/* The controls on show, in the order of the document.  Returns how many. */
+int draw_controls(LO_FormElementStruct **list, int max, XP_Rect *at)
+{
+    Widget *p;
+    int n = 0, i;
+
+    for (p = widgets; p; p = p->next) {
+	if (!p->shown || p->e->type != LO_FORM_ELE || !p->e->lo_form.element_data) continue;
+	if (n < max) {
+	    for (i = n; i > 0 && list[i - 1]->ele_id > p->e->lo_form.ele_id; i--) {
+		list[i] = list[i - 1];
+		at[i] = at[i - 1];
+	    }
+	    list[i] = &p->e->lo_form;
+	    at[i].left = p->x; at[i].top = p->y;
+	    at[i].right = p->x + p->e->lo_form.width; at[i].bottom = p->y + p->e->lo_form.height;
+	}
+	n++;
+    }
+    return n;
 }
 
 void draw_functions(ContextFuncs *f)
@@ -479,8 +552,6 @@ void draw_functions(ContextFuncs *f)
     f->DisplayEdge = DisplayEdge;
     f->FreeEdgeElement = FreeEdgeElement;
     f->DisplayFormElement = DisplayFormElement;
-    f->GetFormElementInfo = form_measure;
-    f->GetFormElementValue = GetFormElementValue;
     f->SetBackgroundColor = SetBackgroundColor;
     f->EraseBackground = EraseBackground;
 }

@@ -52,8 +52,6 @@ STUB_VOID(ET_ReflectWindow, (MWContext *pContext, XP_Block onLoad, XP_Block onUn
 STUB_VOID(ET_ReleaseDocument, (MWContext *pContext, JSBool resize_reload))
 STUB_VOID(ET_RestoreLayerState, (MWContext *context, int32 layer_id,
     LO_BlockInitializeStruct *param, ETRestoreAckFunc fn, void *data))
-STUB(JSBool, ET_SendEvent, (MWContext *pContext, LO_Element *pElement, JSEvent *pEvent,
-    ETClosureFunc fnClosure, void *whatever))
 STUB_VOID(ET_SendImageEvent, (MWContext *pContext, LO_ImageStruct *image_data,
     LM_ImageEvent event))
 STUB_VOID(ET_SendLoadEvent, (MWContext *pContext, int32 type, ETVoidPtrFunc fnClosure,
@@ -65,11 +63,9 @@ STUB_VOID(ET_SetDecoderStream, (MWContext *context, NET_StreamClass *stream,
 STUB_VOID(ET_SetNestingUrl, (MWContext *context, char *szUrl))
 STUB_VOID(ET_SetVersion, (MWContext *context, JSVersion version))
 STUB(void *, FE_FreeGridWindow, (MWContext *context, XP_Bool save_history))
-STUB(int, FE_GetURL, (MWContext *context, URL_Struct *url))
 STUB_VOID(FE_GetWindowOffset, (MWContext *pContext, int32 *sx, int32 *sy))
 STUB(PRBool, FE_HandleEmbedEvent, (MWContext *context, LO_EmbedStruct *embed,
     CL_Event *event))
-STUB(PRBool, FE_HandleLayerEvent, (MWContext *context, CL_Layer *layer, CL_Event *event))
 STUB_VOID(FE_HighlightRegion, (void *context, FE_Region region, int how_much))
 STUB_VOID(FE_LoadGridCellFromHistory, (MWContext *context, void *hist,
     NET_ReloadMethod force_reload))
@@ -97,7 +93,6 @@ STUB(IL_NetContext *, IL_NewDummyNetContext, (MWContext *context,
     NET_ReloadMethod cache_reload_policy))
 STUB(unsigned char *, INTL_CallCharCodeConverter, (CCCDataObject obj, const unsigned char *str,
     int32 len))
-STUB(CCCDataObject, INTL_CreateCharCodeConverter, (void))
 STUB_VOID(INTL_DestroyCharCodeConverter, (CCCDataObject obj))
 STUB(int, INTL_GetCharCodeConverter, (int16 from_csid, int16 to_csid, CCCDataObject obj))
 STUB(int16, INTL_GetCSIRelayoutFlag, (INTL_CharSetInfo obj))

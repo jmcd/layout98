@@ -112,6 +112,7 @@ ContextFuncs *host_functions(void)
     f.Progress = Message;
     f.Alert = Message;
     draw_functions(&f);
+    form_functions(&f);
     return &f;
 }
 

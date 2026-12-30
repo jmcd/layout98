@@ -3,8 +3,12 @@
  * created.  Measurements are Motif's defaults, colours those in
  * ns/cmd/xfe/resources.
  */
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "xp.h"
+#include "libi18n.h"
+#include "csid.h"
 #include "layout.h"
 #include "host.h"
 #include "font.h"
@@ -54,6 +58,39 @@ static const char *label(LO_FormElementData *d)
 					 d->type == FORM_TYPE_RESET ? "Reset" : "");
 }
 
+/*
+ * What a Motif widget remembered.  Layout keeps the pointer with the control's
+ * data, in FE_Data, and carries it along when it makes the control's element
+ * again.  Radio buttons, checkboxes and options keep their state in the data.
+ */
+typedef struct {
+    char *typed;		/* NULL until the text is edited */
+    int submits;		/* Return submits the form */
+    int first, left;		/* the line and column scrolled to */
+    int pressed;		/* the mouse is holding a button down */
+} State;
+
+static State *state(LO_FormElementData *d)
+{
+    if (!d->ele_minimal.FE_Data && !(d->ele_minimal.FE_Data = calloc(1, sizeof(State)))) {
+	fprintf(stderr, "out of memory\n");
+	exit(1);
+    }
+    return d->ele_minimal.FE_Data;
+}
+
+/* The text shown by any control that shows text. */
+const char *form_text(LO_FormElementStruct *form)
+{
+    LO_FormElementData *d = form->element_data;
+
+    if (state(d)->typed) return state(d)->typed;
+    if (d->type == FORM_TYPE_TEXTAREA) return text_or(d->ele_textarea.default_text, "");
+    if (is_text(d->type) && d->type != FORM_TYPE_READONLY)
+	return text_or(d->ele_text.default_text, "");
+    return label(d);
+}
+
 static lo_FormElementOptionData *options(LO_FormElementData *d)
 {
     return (lo_FormElementOptionData *)d->ele_select.options;
@@ -85,10 +122,11 @@ void form_measure(MWContext *cx, LO_FormElementStruct *form)
     if (!d) return;
     if (d->type == FORM_TYPE_SELECT_ONE || d->type == FORM_TYPE_SELECT_MULT) {
 	/* The first time, choose what the page asks for. */
-	if (!d->ele_select.FE_Data)
+	if (!d->ele_select.FE_Data) {
 	    for (i = 0; options(d) && i < d->ele_select.option_cnt; i++)
 		options(d)[i].selected = options(d)[i].def_selected;
-	d->ele_select.FE_Data = d;
+	    state(d);
+	}
     }
     f = form_font(form);
     line = font_ascent(f) + font_descent(f);
@@ -192,28 +230,29 @@ static void arrow(int x, int y, int size, char way)
     if (way == 'l') canvas_fill(x + size - 2, y, 2, size, bottom);
 }
 
-/* A scroll bar showing the first `seen' of `all' lines. */
-static void scrollbar(int x, int y, int length, int across, int seen, int all)
+/* A scroll bar showing `seen' of `all' lines, starting with `first'. */
+static void scrollbar(int x, int y, int length, int across, int first, int seen, int all)
 {
     LO_Color top, bottom, trough;
-    int a = SCROLLBAR - 2 * SHADOW, track = length - 2 * (SHADOW + a + 1), slider;
+    int a = SCROLLBAR - 2 * SHADOW, track = length - 2 * (SHADOW + a + 1), slider, at = 0;
 
     draw_shadow_colors(grey, &top, &bottom, &trough);
     if (track < 0) track = 0;
     slider = all > seen && all > 0 ? track * seen / all : track;
     if (slider < 6) slider = track < 6 ? track : 6;
+    if (all > seen) at = (track - slider) * (first < all - seen ? first : all - seen) / (all - seen);
     if (across) {
 	canvas_fill(x, y, length, SCROLLBAR, trough);
 	draw_bevel(x, y, length, SCROLLBAR, SHADOW, bottom, top);
 	arrow(x + SHADOW, y + SHADOW, a, 'l');
 	arrow(x + length - SHADOW - a, y + SHADOW, a, 'r');
-	raised(x + SHADOW + a + 1, y + SHADOW, slider, a, SHADOW, grey);
+	raised(x + SHADOW + a + 1 + at, y + SHADOW, slider, a, SHADOW, grey);
     } else {
 	canvas_fill(x, y, SCROLLBAR, length, trough);
 	draw_bevel(x, y, SCROLLBAR, length, SHADOW, bottom, top);
 	arrow(x + SHADOW, y + SHADOW, a, 'u');
 	arrow(x + SHADOW, y + length - SHADOW - a, a, 'd');
-	raised(x + SHADOW, y + SHADOW + a + 1, a, slider, SHADOW, grey);
+	raised(x + SHADOW, y + SHADOW + a + 1 + at, a, slider, SHADOW, grey);
     }
 }
 
@@ -232,9 +271,11 @@ static void text_field(Font *f, int x, int y, int w, int h, const char *s, int h
     canvas_window(NULL);
 }
 
-static void text_area(Font *f, int x, int y, int w, int h, LO_FormElementData *d)
+static void text_area(Font *f, int x, int y, int w, int h, LO_FormElementStruct *form)
 {
-    const char *s = text_or(d->ele_textarea.current_text, text_or(d->ele_textarea.default_text, ""));
+    LO_FormElementData *d = form->element_data;
+    const char *s = form_text(form);
+    int first = state(d)->first, left = state(d)->left;
     int wrap = d->ele_textarea.auto_wrap != TEXTAREA_WRAP_OFF, line = font_ascent(f) + font_descent(f);
     int cols, rows, lines = 0, longest = 0, n, base;
     XP_Rect in;
@@ -262,13 +303,14 @@ static void text_area(Font *f, int x, int y, int w, int h, LO_FormElementData *d
 	    if (*next == '\r') next++;
 	    if (*next == '\n') next++;
 	}
-	base = y + SHADOW + TEXT_MARGIN + lines++ * line + font_ascent(f);
-	font_draw(f, x + SHADOW + TEXT_MARGIN, base, s, n, black);
+	base = y + SHADOW + TEXT_MARGIN + (lines++ - first) * line + font_ascent(f);
+	if (lines > first && n > left)
+	    font_draw(f, x + SHADOW + TEXT_MARGIN, base, s + left, n - left, black);
 	s = next;
     }
     canvas_window(NULL);
-    scrollbar(x + w + SCROLL_GAP, y, h, 0, rows, lines);
-    if (!wrap) scrollbar(x, y + h + SCROLL_GAP, w, 1, cols, longest);
+    scrollbar(x + w + SCROLL_GAP, y, h, 0, first, rows, lines);
+    if (!wrap) scrollbar(x, y + h + SCROLL_GAP, w, 1, left, cols, longest);
 }
 
 static void toggle(int x, int y, int size, LO_FormElementData *d)
@@ -299,20 +341,20 @@ static void toggle(int x, int y, int size, LO_FormElementData *d)
 static void list(Font *f, int x, int y, int w, int h, LO_FormElementData *d)
 {
     int line = font_ascent(f) + font_descent(f), rows = list_rows(d), i;
-    int count = options(d) ? d->ele_select.option_cnt : 0;
+    int count = options(d) ? d->ele_select.option_cnt : 0, first = state(d)->first;
     XP_Rect in;
 
     if (rows < count) {
 	w -= SCROLL_GAP + SCROLLBAR;
-	scrollbar(x + w + SCROLL_GAP, y, h, 0, rows, count);
+	scrollbar(x + w + SCROLL_GAP, y, h, 0, first, rows, count);
     }
     well(x, y, w, h, white);
     in.left = x + SHADOW; in.top = y + SHADOW;
     in.right = x + w - SHADOW; in.bottom = y + h - SHADOW;
     canvas_window(&in);
-    for (i = 0; i < rows && i < count; i++) {
+    for (i = first; i < first + rows && i < count; i++) {
 	const char *s = text_or(options(d)[i].text_value, "");
-	int top = y + SHADOW + LABEL_MARGIN + i * line, on = options(d)[i].selected;
+	int top = y + SHADOW + LABEL_MARGIN + (i - first) * line, on = options(d)[i].selected;
 
 	if (on) canvas_fill(x + SHADOW, top, w - 2 * SHADOW, line, black);
 	font_draw(f, x + SHADOW + LABEL_MARGIN, top + font_ascent(f), s, strlen(s), on ? white : black);
@@ -336,11 +378,17 @@ static void menu(Font *f, int x, int y, int w, int h, LO_FormElementData *d)
     arrow(x + w - size - 4, y + (h - size) / 2, size, 'd');
 }
 
-static void button(Font *f, int x, int y, int w, int h, const char *s, LO_Color fg, LO_Color bg)
+static void button(Font *f, int x, int y, int w, int h, const char *s, LO_Color fg, LO_Color bg,
+		   int pressed)
 {
     int len = strlen(s);
+    LO_Color top, bottom, select;
 
-    raised(x, y, w, h, SHADOW, bg);
+    if (pressed) {
+	draw_shadow_colors(bg, &top, &bottom, &select);
+	canvas_fill(x, y, w, h, select);
+	draw_bevel(x, y, w, h, SHADOW, bottom, top);
+    } else raised(x, y, w, h, SHADOW, bg);
     font_draw(f, x + (w - font_width(f, s, len)) / 2,
 	      y + (h - font_ascent(f) - font_descent(f)) / 2 + font_ascent(f), s, len, fg);
 }
@@ -363,19 +411,18 @@ void form_draw(LO_FormElementStruct *form, int x, int y)
     switch (d->type) {
       case FORM_TYPE_FILE:
 	browse = font_width(f, BROWSE, strlen(BROWSE)) + 2 * EDGE - 2 * RING;
-	button(f, x + w - browse, y, browse, h, BROWSE, black, grey);
+	button(f, x + w - browse, y, browse, h, BROWSE, black, grey, state(d)->pressed);
 	w -= browse + BROWSE_GAP + 2 * RING;
 	/* fall through */
       case FORM_TYPE_TEXT:
       case FORM_TYPE_PASSWORD:
-	text_field(f, x, y, w, h, text_or(d->ele_text.current_text, text_or(d->ele_text.default_text, "")),
-		   d->type == FORM_TYPE_PASSWORD);
+	text_field(f, x, y, w, h, form_text(form), d->type == FORM_TYPE_PASSWORD);
 	break;
       case FORM_TYPE_READONLY:
-	text_field(f, x, y, w, h, text_or(d->ele_minimal.value, ""), 0);
+	text_field(f, x, y, w, h, form_text(form), 0);
 	break;
       case FORM_TYPE_TEXTAREA:
-	text_area(f, x, y, w, h, d);
+	text_area(f, x, y, w, h, form);
 	break;
       case FORM_TYPE_SELECT_ONE:
 	menu(f, x, y, w, h, d);
@@ -391,7 +438,204 @@ void form_draw(LO_FormElementStruct *form, int x, int y)
 	    x += DEFAULT_RING; y += DEFAULT_RING;
 	    w -= 2 * DEFAULT_RING; h -= 2 * DEFAULT_RING;
 	}
-	button(f, x, y, w, h, label(d), fg, bg);
+	button(f, x, y, w, h, label(d), fg, bg, state(d)->pressed);
 	break;
     }
+}
+
+/* ---- what layout asks of a control ---- */
+
+/* The text as the form sends it: with WRAP=HARD, broken where it is on screen. */
+static char *sent_text(LO_FormElementStruct *form)
+{
+    LO_FormElementData *d = form->element_data;
+    char *s;
+
+    if (d->type == FORM_TYPE_TEXTAREA && d->ele_textarea.auto_wrap == TEXTAREA_WRAP_HARD &&
+	(s = (char *)XP_WordWrap(CS_LATIN1, (unsigned char *)form_text(form),
+				 d->ele_textarea.cols, 0)) != NULL)
+	return s;
+    return XP_STRDUP(form_text(form));
+}
+
+static void GetFormElementValue(MWContext *cx, LO_FormElementStruct *form, XP_Bool remove)
+{
+    LO_FormElementData *d = form->element_data;
+    PA_Block *text = NULL, usual = NULL;
+
+    if (remove) draw_forget(form);
+    if (!d) return;
+    if (d->type == FORM_TYPE_TEXTAREA) {
+	text = &d->ele_textarea.current_text;
+	usual = d->ele_textarea.default_text;
+    } else if (is_text(d->type) && d->type != FORM_TYPE_READONLY) {
+	text = &d->ele_text.current_text;
+	usual = d->ele_text.default_text;
+    }
+    if (!text) return;
+    if (*text && *text != usual) XP_FREE(*text);
+    *text = (PA_Block)sent_text(form);
+}
+
+static void ResetFormElement(MWContext *cx, LO_FormElementStruct *form)
+{
+    LO_FormElementData *d = form->element_data;
+    State *s;
+    int i;
+
+    if (!d) return;
+    s = state(d);
+    free(s->typed);
+    s->typed = NULL;
+    s->first = s->left = 0;
+    if (d->type == FORM_TYPE_CHECKBOX || d->type == FORM_TYPE_RADIO)
+	d->ele_toggle.toggled = d->ele_toggle.default_toggle;
+    if (d->type == FORM_TYPE_SELECT_ONE || d->type == FORM_TYPE_SELECT_MULT)
+	for (i = 0; options(d) && i < d->ele_select.option_cnt; i++)
+	    options(d)[i].selected = options(d)[i].def_selected;
+    draw_again(form);
+}
+
+/* Layout has already changed the data; this was for the widget. */
+static void SetFormElementToggle(MWContext *cx, LO_FormElementStruct *form, XP_Bool on)
+{
+    draw_again(form);
+}
+
+static void FormTextIsSubmit(MWContext *cx, LO_FormElementStruct *form)
+{
+    if (form->element_data) state(form->element_data)->submits = 1;
+}
+
+void FE_FreeFormElement(MWContext *cx, LO_FormElementData *d)
+{
+    State *s;
+
+    if (!d) return;
+    draw_forget(d);
+    if (d->type == FORM_TYPE_HIDDEN || d->type == FORM_TYPE_KEYGEN) return;	/* no widget */
+    if ((s = d->ele_minimal.FE_Data) != NULL) free(s->typed);
+    free(s);
+    d->ele_minimal.FE_Data = NULL;
+}
+
+void form_functions(ContextFuncs *f)
+{
+    f->GetFormElementInfo = form_measure;
+    f->GetFormElementValue = GetFormElementValue;
+    f->ResetFormElement = ResetFormElement;
+    f->SetFormElementToggle = SetFormElementToggle;
+    f->FormTextIsSubmit = FormTextIsSubmit;
+}
+
+/* ---- what the person does to a control ---- */
+
+void form_type(LO_FormElementStruct *form, const char *text)
+{
+    State *s = state(form->element_data);
+
+    free(s->typed);
+    s->typed = strdup(text);
+    draw_again(form);
+}
+
+void form_scroll(LO_FormElementStruct *form, int first, int left)
+{
+    State *s = state(form->element_data);
+
+    s->first = first > 0 ? first : 0;
+    s->left = left > 0 ? left : 0;
+    draw_again(form);
+}
+
+void form_press(LO_FormElementStruct *form, int on)
+{
+    state(form->element_data)->pressed = on;
+    draw_again(form);
+}
+
+void form_choose(LO_FormElementStruct *form, int option, int on)
+{
+    LO_FormElementData *d = form->element_data;
+
+    if (d->type != FORM_TYPE_SELECT_ONE && d->type != FORM_TYPE_SELECT_MULT) return;
+    if (options(d) && option >= 0 && option < d->ele_select.option_cnt)
+	options(d)[option].selected = on;
+    draw_again(form);
+}
+
+/* Turn a checkbox or radio button on or off. */
+void form_toggle(MWContext *cx, LO_FormElementStruct *form, int on)
+{
+    LO_FormElementData *d = form->element_data;
+
+    /* This turns the rest of the group off, but does nothing without a NAME. */
+    if (d->type == FORM_TYPE_RADIO && on) LO_FormRadioSet(cx, form);
+    d->ele_toggle.toggled = on;
+    draw_again(form);
+}
+
+void form_click(MWContext *cx, LO_FormElementStruct *form)
+{
+    LO_FormElementData *d = form->element_data;
+
+    switch (d->type) {
+      case FORM_TYPE_CHECKBOX: form_toggle(cx, form, !d->ele_toggle.toggled); break;
+      case FORM_TYPE_RADIO: form_toggle(cx, form, 1); break;
+      case FORM_TYPE_SUBMIT: event_submit(cx, form); break;
+      case FORM_TYPE_RESET: LO_ResetForm(cx, form); break;
+      default: break;
+    }
+}
+
+/* Everything the page around the engine needs to put a real control on top. */
+void form_describe(LO_FormElementStruct *form, FormInfo *info)
+{
+    LO_FormElementData *d = form->element_data;
+    Font *f = form_font(form);
+
+    memset(info, 0, sizeof *info);
+    info->type = d->type;
+    info->form = form->form_id;
+    info->layer = form->layer_id;
+    info->above = ABOVE;
+    info->font_px = font_pixels_of(f);
+    info->line = font_ascent(f) + font_descent(f);
+    info->advance = font_width(f, "0", 1);
+    info->submits = state(d)->submits;
+    info->first = state(d)->first;
+    info->left = state(d)->left;
+    switch (d->type) {
+      case FORM_TYPE_CHECKBOX:
+      case FORM_TYPE_RADIO:
+	info->on = d->ele_toggle.toggled;
+	break;
+      case FORM_TYPE_FILE:
+	info->browse = font_width(f, BROWSE, strlen(BROWSE)) + 2 * EDGE;
+	/* fall through */
+      case FORM_TYPE_TEXT:
+      case FORM_TYPE_PASSWORD:
+	info->max = d->ele_text.max_size;
+	break;
+      case FORM_TYPE_TEXTAREA:
+	info->bar = SCROLL_GAP + SCROLLBAR;
+	info->wrap = d->ele_textarea.auto_wrap != TEXTAREA_WRAP_OFF;
+	break;
+      case FORM_TYPE_SELECT_MULT:
+	info->rows = list_rows(d);
+	info->multiple = d->ele_select.multiple;
+	if (info->rows < d->ele_select.option_cnt) info->bar = SCROLL_GAP + SCROLLBAR;
+	/* fall through */
+      case FORM_TYPE_SELECT_ONE:
+	info->options = options(d) ? d->ele_select.option_cnt : 0;
+	break;
+    }
+}
+
+const char *form_option(LO_FormElementStruct *form, int i, int *on)
+{
+    LO_FormElementData *d = form->element_data;
+
+    *on = options(d)[i].selected;
+    return text_or(options(d)[i].text_value, "");
 }
