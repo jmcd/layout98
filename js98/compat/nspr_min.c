@@ -27,3 +27,8 @@ PRIntn PR_CeilingLog2(PRUint32 n)
 {
     return n <= 1 ? 0 : 32 - __builtin_clz(n - 1);
 }
+
+/* js98: leaks are not checked natively either (ASAN_OPTIONS in the tests). */
+#if defined(__EMSCRIPTEN__) && defined(__SANITIZE_ADDRESS__)
+int __lsan_is_turned_off(void) { return 1; }
+#endif

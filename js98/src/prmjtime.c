@@ -566,11 +566,13 @@ PRMJ_FormatTime(char *buf, int buflen, char *fmt, PRMJTime *prtm)
     /* js98: strftime's %Z reads tm_zone, so let mktime work one out. */
     {
 	struct tm z;
+	time_t t;
 
 	a.tm_zone = 0;
 	a.tm_gmtoff = 0;
 	z = a;
-	(void) mktime(&z);
+	t = mktime(&z);
+	if (!z.tm_zone) (void) localtime_r(&t, &z);	/* Emscripten's mktime leaves it out */
 	a.tm_zone = z.tm_zone;
 	a.tm_gmtoff = z.tm_gmtoff;
     }

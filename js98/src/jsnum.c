@@ -548,7 +548,7 @@ js_strtol(const jschar *s, jschar **ep, jsint radix, jsdouble *dp)
 {
     size_t i, n;
     char *cstr, *estr;
-    long l;
+    long long l;		/* js98: was long, too short on 32-bit machines */
 
     n = js_strlen(s);
     cstr = malloc(n + 1);
@@ -562,7 +562,7 @@ js_strtol(const jschar *s, jschar **ep, jsint radix, jsdouble *dp)
 	cstr[i] = (char)s[i];
     }
     errno = 0;
-    l = strtol(cstr, &estr, radix);
+    l = strtoll(cstr, &estr, radix);
     free(cstr);
     if (errno == ERANGE)
 	return JS_FALSE;

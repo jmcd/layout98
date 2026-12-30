@@ -8,6 +8,7 @@ The JavaScript engine from Netscape's 1998-03-31 source release, ported to
     make release          # optimised:   build/release/js
     make -j8 check        # tests on debug, release, sanitizer and GC-stress builds
                           # (the last two need clang)
+    make -j8 check-web    # tests on 32-bit WebAssembly in node (needs Emscripten)
 
     build/release/js -v 130            # interactive; type help()
     build/release/js -v 130 file.js
@@ -30,6 +31,8 @@ Portability
 - Type sizes come from the compiler instead of a per-platform file.
 - `va_list` is copied properly; pointer/integer casts go through `pruword`.
 - Out-of-range double-to-integer conversion is defined (it wraps).
+- Numbers over 31 bits work where `long` is 32 bits: printing one with its top
+  bit set gave wrong digits, and `parseInt` gave `NaN`.
 - `strftime` is given a timezone name; it crashed without one.
 - **The shell no longer runs programs from `$PATH` for undefined names.**
   In 1998 `rm("x")` really ran `rm`. Pass `-x` to turn that back on.
@@ -62,7 +65,7 @@ Bugs fixed that were in the original
 
 - Debug builds can abort in the decompiler (`jsopcode.c`, `SRC_COMMA`) while
   building an error message for a call such as `1[3,1,2]()`.
-- Not yet built for 32-bit or WebAssembly.
+- In WebAssembly, dates name a zone by its offset: `(UTC+1100)`, not `(AEDT)`.
 - Fuzzing so far has been brief; don't run untrusted scripts with it.
 
 ## Licence

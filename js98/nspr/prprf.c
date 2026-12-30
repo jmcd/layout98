@@ -251,7 +251,8 @@ static int cvt_l(SprintfState *ss, long num, int width, int prec, int radix,
 	int digit = (((unsigned long)num) % radix) & 0xF;
 	*--cvt = hexp[digit];
 	digits++;
-	num = (long)((unsigned long)num) / radix;
+	/* js98: divide before casting back, or a set top bit is a sign. */
+	num = (long)((unsigned long)num / radix);
     }
     if (digits == 0) {
 	*--cvt = '0';
