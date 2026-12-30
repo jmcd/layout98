@@ -18,6 +18,7 @@
 /*
  * layout98: only the functions that turn a submitted form into a request.  The
  * rest of Netscape's mkutils.c, by Lou Montulli '94-'98, needs the network.
+ * What is printed with %ld is cast to long, which int32 is not everywhere.
  */
 #include "mkutils.h"
 #include "mkparse.h"
@@ -350,7 +351,7 @@ NET_AddLOSubmitDataToURLStruct(LO_FormSubmitData * sub_data,
 		 */
 		total_size += boundary_len+2;
 
-		sprintf(buffer, "Content-Length: %ld%s", (long)total_size, CRLF)	/* layout98: int32 is not long */;
+		sprintf(buffer, "Content-Length: %ld%s", (long)total_size, CRLF);
 		len = XP_FileWrite(buffer, XP_STRLEN(buffer), fp);
 
 		for(i=0; (len >= 0) && (i < sub_data->value_cnt); i++)

@@ -1,8 +1,8 @@
 # layout98
 
 Netscape's HTML parser and layout engine from the 1998-03-31 source release,
-with a small front end. `make serve` draws pages in a browser, with the engine
-compiled to WebAssembly. On 64-bit Linux, `render` draws a page to a PNG and
+with a small front end. `make serve` opens pages in a browser, with the engine
+compiled to WebAssembly: they scroll, links work and forms can be filled in. On 64-bit Linux, `render` draws a page to a PNG and
 `boxes` prints where everything on it lands.
 
     make serve        # then open http://localhost:8098/ (PORT=n to change)
@@ -23,16 +23,42 @@ Needs [Emscripten](https://emscripten.org/) (7.0.5 was used): `emcc` on the PATH
 or emsdk in `~/.local/lib/emsdk`. `make web` builds `build/wasm/web`, a folder
 that any web server can serve; opening `index.html` as a file does not work.
 
-- `web/index.html`: the page. Paste HTML or open a file; it is drawn at the
-  width of the pane, and again when that changes.
-- `web/engine.js`: `loadEngine()` gives a `draw(bytes, {width, height, address})`
-  that returns RGBA pixels. It also runs in node.
+- `web/index.html`: the page. It opens the samples in `web/pages/` and keeps the
+  history. Edit the HTML on the left, or open a file; the page is laid out again
+  when that or the width of the pane changes.
+- `web/view.js`, `web/view.css`: shows a page, and passes on the mouse and keyboard.
+- `web/engine.js`: `loadEngine()` gives `open(bytes, {width, height, address})`,
+  which returns a `Page` with its pixels, links and form controls. It also runs in
+  node.
 - `host/web.c`: the functions it calls in the WebAssembly module.
 
-Layout and the front end keep a page's state in global variables, so `draw` makes
-a new module instance for every page. Compiled code and font files are shared,
-and a page takes a few milliseconds. The fonts are fetched whole (4.2 MB) and put
-in Emscripten's in-memory file system, where `font.c` opens them as usual.
+Layout and the front end keep a page's state in global variables, so every page
+gets a new module instance, which lives as long as the page is on show. Compiled
+code and font files are shared, and a page takes a few milliseconds. The fonts are
+fetched whole (4.2 MB) and put in Emscripten's in-memory file system, where
+`font.c` opens them as usual.
+
+**Scrolling.** The whole document is drawn once on one canvas, and the browser
+scrolls it. When something changes, only the rectangle that the engine painted
+again is copied (`draw_changed`).
+
+**Links.** The mouse goes to `CL_DispatchEvent`, as it did in Netscape. The
+compositor picks the layer, layout offers the event to scripts (`ET_SendEvent`,
+which has none to ask yet) and `FE_HandleLayerEvent` in `host/event.c` finds and
+follows the link. `FE_GetURL` only notes the request, which `Page.request()` hands
+to the page around it.
+
+**Forms.** The engine keeps the value of every control and draws it. Over each lies
+an invisible HTML control that supplies the keyboard, focus, selection, clipboard,
+input methods and accessibility; drawing those ourselves would mean writing a text
+editor. Only a text field being edited shows its HTML control, in the same font and
+place. The list that drops from a menu is the browser's. Netscape's own code
+(`LO_SubmitForm`, `NET_AddLOSubmitDataToURLStruct`) builds the request, and the page
+shows it instead of sending it.
+
+**Resizing** opens the page again and puts back what was filled in, as Back does.
+`LO_RelayoutOnResize` is not used: on several pages in `tests/` it draws something
+else than a fresh layout does, even at the same width.
 
 The engine takes one byte per character. The page converts its text to
 Windows-1252, and characters outside that become `?`.
@@ -45,7 +71,9 @@ only in what a pointer points to, or are cast back before the call.
 
 `make check-web` draws every page in `tests/` through `engine.js` in node and
 compares the pixels with `tests/*.png`, the same files the native build must
-match. It does so twice, the second time with AddressSanitizer.
+match. `tests/interact.mjs` then clicks links, fills in forms and submits them. Both
+run twice, the second time with AddressSanitizer. `view.js` has no automated test;
+it was tried in Chromium and Firefox.
 
 ## How drawing works
 
@@ -75,9 +103,11 @@ stippled in black and white on pages that set a background.
     made of a bare `<SELECT>`.
   - `stystack.c`, `stystack.h` and `libstyle.c` called functions through pointers
     of another type.
+  - `mkutils.c` holds only the functions that encode a submitted form.
 - `host/front.c`: the front end's table, text measurement, frames and timers.
 - `host/draw.c`: page elements, the missing-image icon and the compositor.
-- `host/form.c`: form controls, measured and drawn like Motif's.
+- `host/form.c`: form controls, measured and drawn like Motif's, and their state.
+- `host/event.c`: the mouse, links and submitted forms.
 - `host/canvas.c`: an RGBA pixel buffer with clipping; `host/region.c`: the
   `FE_*Region` calls the compositor clips with.
 - `host/font.c`: text. Measuring and drawing share the same glyphs.
@@ -108,8 +138,10 @@ stippled in black and white on pages that set a background.
 - Form control sizes use Motif's defaults and have not been compared with a
   running Netscape.
 - Pages are cut off at 32767 pixels, the compositor's limit.
-- **In the browser**, links and form controls are only drawn, and the engine runs
-  on the page's main thread, so a page that takes long to lay out blocks the tab.
+- **In the browser**, pages come only from the same server, links cannot be reached
+  with the keyboard, a link's target window is ignored, visited links look like
+  others, and text on the page cannot be selected. The engine runs on the page's
+  main thread, so a page that takes long to lay out blocks the tab.
 
 `tests/*.out` and `tests/*.png` are this program's own output, checked by eye.
 They catch changes; they do not prove that Netscape 4 gave the same result.
