@@ -146,7 +146,7 @@ obj_getCount(JSContext *cx, JSObject *obj, jsval id, jsval *vp)
 PR_STATIC_CALLBACK(PRHashNumber)
 js_hash_object(const void *key)
 {
-    return (PRHashNumber)key >> JSVAL_TAGBITS;
+    return (PRHashNumber)((pruword)key >> JSVAL_TAGBITS);
 }
 
 static PRHashEntry *
@@ -167,7 +167,7 @@ MarkSharpObjects(JSContext *cx, JSObject *obj)
     he = *hep;
     if (!he) {
 	sharpid = 0;
-	he = PR_HashTableRawAdd(table, hep, hash, obj, (void *)sharpid);
+	he = PR_HashTableRawAdd(table, hep, hash, obj, (void *)(pruword)sharpid);
 	if (!he) {
 	    JS_ReportOutOfMemory(cx);
 	    return NULL;
@@ -180,10 +180,10 @@ MarkSharpObjects(JSContext *cx, JSObject *obj)
 		(void) MarkSharpObjects(cx, JSVAL_TO_OBJECT(val));
 	}
     } else {
-	sharpid = (jsatomid) he->value;
+	sharpid = (jsatomid)(pruword) he->value;
 	if (sharpid == 0) {
 	    sharpid = ++map->sharpgen << 1;
-	    he->value = (void *) sharpid;
+	    he->value = (void *)(pruword) sharpid;
 	}
     }
     return he;
@@ -222,7 +222,7 @@ js_EnterSharpObject(JSContext *cx, JSObject *obj, jschar **sp)
 	PR_ASSERT(he);
     }
 
-    sharpid = (jsatomid) he->value;
+    sharpid = (jsatomid)(pruword) he->value;
     if (sharpid == 0) {
 	*sp = NULL;
     } else {

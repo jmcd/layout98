@@ -1,0 +1,34 @@
+5-3-9-1 [8, 9, 3, 5] 5 7 1 4 [8, 9, 3, 5]
+[9, 3] [8, "x", "y", "z", 5] ["x", "y"] [8, "x", "y", "z", 5, 1, [2]] 5
+[8, "x", , , , "far"] 6
+[3, 2, 1]
+quick fox fox 4 17
+q 113 NaN ["The", "quick", "brown", "fox"] ["quick"] 10
+The quick br0wn f0x the quick brown fox <B>b</B> Hi
+10-20 10 20 0 5
+30-40 30 40 6 11
+true [""] 
+/a|b/gi
+2 99
+true false
+3 1024 3 .7853981633974483 -3
+42 true {x:42}
+{b:2} undefined {b:2}
+b 2 5
+10
+3 2
+5
+63 35 3.7 5 10 52
+b 10 9
+yes true NaN undefined
+{x:[1, , 3]} 3
+k
+fell
+
+function () {
+    return "\x01\t\u4E00\"q";
+}
+
+5
+true true true
+deep0 ["p", "q", "r"]

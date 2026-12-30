@@ -39,6 +39,7 @@
 #include "jsfun.h"
 #include "jsgc.h"
 #include "jslock.h"
+#include "jsnum.h"
 #include "jsobj.h"
 #include "jsparse.h"
 #include "jsscan.h"
@@ -359,7 +360,7 @@ SingleNote(JSContext *cx, JSFunction *fun )
 	    delta = SN_DELTA(sn);
 	    offset += delta;
 	    printf("%3u: %5u [%4u] %-8s",
-		   sn - notes, offset, delta, js_SrcNoteName[SN_TYPE(sn)]);
+		   (uintN)(sn - notes), offset, delta, js_SrcNoteName[SN_TYPE(sn)]);
 	    type = SN_TYPE(sn);
 	    switch (type) {
 	      case SRC_SETLINE:
@@ -502,7 +503,7 @@ Tracing(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
       case JSTYPE_NUMBER:
 	bval = JSVAL_IS_INT(argv[0])
 	       ? JSVAL_TO_INT(argv[0])
-	       : (jsint) *JSVAL_TO_DOUBLE(argv[0]);
+	       : JSDOUBLE_TO_JSINT(*JSVAL_TO_DOUBLE(argv[0]));
 	break;
       case JSTYPE_BOOLEAN:
 	bval = JSVAL_TO_BOOLEAN(argv[0]);
@@ -904,7 +905,7 @@ my_ErrorReporter(JSContext *cx, const char *message, JSErrorReport *report)
 
     fprintf(stderr, ":\n%s\n", report->linebuf);
     n = report->tokenptr - report->linebuf;
-    for (i = j = 0; i < n; i++) {
+    for (i = j = 0; i < n && report->linebuf[i]; i++) {
 	if (report->linebuf[i] == '\t') {
 	    for (k = (j + 8) & ~7; j < k; j++)
 		putc('.', stderr);
@@ -917,6 +918,9 @@ my_ErrorReporter(JSContext *cx, const char *message, JSErrorReport *report)
 }
 
 #ifdef XP_UNIX
+/* js98: was always on, making any undefined global a program on $PATH. */
+static JSBool shell_can_exec = JS_FALSE;
+
 static JSBool
 Exec(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 {
@@ -975,7 +979,7 @@ global_resolve(JSContext *cx, JSObject *obj, jsval id)
     JSBool ok, found;
     JSFunction *fun;
 
-    if (!JSVAL_IS_STRING(id))
+    if (!shell_can_exec || !JSVAL_IS_STRING(id))
 	return JS_TRUE;
     path = getenv("PATH");
     if (!path)
@@ -1036,13 +1040,16 @@ main(int argc, char **argv)
 
     version = JSVERSION_DEFAULT;
 #ifdef XP_UNIX
-    while ((c = getopt(argc, argv, "v:")) != -1) {
+    while ((c = getopt(argc, argv, "v:x")) != -1) {
 	switch (c) {
 	  case 'v':
 	    version = atoi(optarg);
 	    break;
+	  case 'x':
+	    shell_can_exec = JS_TRUE;
+	    break;
 	  default:
-	    fprintf(stderr, "usage: js [-v version]\n");
+	    fprintf(stderr, "usage: js [-v version] [-x] [file ...]\n");
 	    return 2;
 	}
     }

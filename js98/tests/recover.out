@@ -1,0 +1,16 @@
+js: recover.js, line 2: syntax error:
+switch(3){case 1:x:1(}
+.....................^
+js: recover.js, line 4: invalid property id:
+for(var i=0;i<3;{++){}
+.................^
+js: recover.js, line 4: syntax error:
+for(var i=0;i<3;{++){}
+...................^
+js: recover.js, line 6: invalid property id:
+switch(1){case {:}
+................^
+js: recover.js, line 6: syntax error:
+switch(1){case {:}
+.................^
+{a:1, b:"s", c:1.5}

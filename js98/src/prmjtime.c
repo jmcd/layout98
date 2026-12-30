@@ -422,11 +422,18 @@ PRMJ_DSTOffset(PRInt64 time)
     diff = ((tm.tm_hour - prtm.tm_hour) * PRMJ_HOUR_SECONDS) +
 	((tm.tm_min - prtm.tm_min) * 60);
 
-    if(diff < 0){
+    /*
+     * js98: undo a midnight crossing, but let the offset be negative.  The
+     * base offset is sampled in January 1970, when Britain was on BST, so UK
+     * winters are an hour behind it; adding a day made them a day fast.
+     */
+    if(diff < -12 * PRMJ_HOUR_SECONDS){
 	diff += PRMJ_DAY_SECONDS;
+    } else if(diff > 12 * PRMJ_HOUR_SECONDS){
+	diff -= PRMJ_DAY_SECONDS;
     }
 
-    LL_UI2L(time,diff);
+    LL_I2L(time,diff);
 
     LL_MUL(time,time,us2s);
 
@@ -555,6 +562,18 @@ PRMJ_FormatTime(char *buf, int buflen, char *fmt, PRMJTime *prtm)
     a.tm_zone = lt->tm_zone;
     a.tm_gmtoff = lt->tm_gmtoff;
 }
+#else
+    /* js98: strftime's %Z reads tm_zone, so let mktime work one out. */
+    {
+	struct tm z;
+
+	a.tm_zone = 0;
+	a.tm_gmtoff = 0;
+	z = a;
+	(void) mktime(&z);
+	a.tm_zone = z.tm_zone;
+	a.tm_gmtoff = z.tm_gmtoff;
+    }
 #endif
     return strftime(buf, buflen, fmt, &a);
 #endif

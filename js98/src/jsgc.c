@@ -241,6 +241,9 @@ gc_find_flags(JSRuntime *rt, void *thing)
 	offset = PR_UPTRDIFF(thing, a->base);
 	length = a->avail - a->base;
 	if (offset < length) {
+	    /* js98: 64-bit things are wider than the tag, so check alignment. */
+	    if (offset % sizeof(JSGCThing) != 0)
+		return NULL;
 	    index += offset / sizeof(JSGCThing);
 	    for (fa = rt->gcFlagsPool.first.next; fa; fa = fa->next) {
 		offset = fa->avail - fa->base;
@@ -396,7 +399,12 @@ gc_mark(JSRuntime *rt, void *thing)
 	gc_dump_thing(thing, flags, prev, stderr);
 #endif
 
-    if (flags & GCF_MARK)
+    /*
+     * js98: also skip free things.  The stack is scanned conservatively, so a
+     * stale slot can name one, and with GCX_OBJECT being 0 its freelist link
+     * and flagp would be followed as if they were map and slots.
+     */
+    if (flags & (GCF_MARK | GCF_FINAL))
 	return;
     *flagp |= GCF_MARK;
     METER(if (++rt->gcStats.depth > rt->gcStats.maxdepth)
@@ -473,7 +481,7 @@ gc_mark(JSRuntime *rt, void *thing)
 static PRHashNumber
 gc_hash_root(const void *key)
 {
-    PRHashNumber num = (PRHashNumber) key;	/* help lame MSVC1.5 on Win16 */
+    PRHashNumber num = (PRHashNumber)(pruword) key;	/* help lame MSVC1.5 on Win16 */
 
     return num >> 2;
 }

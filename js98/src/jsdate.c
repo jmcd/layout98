@@ -372,13 +372,17 @@ MakeDay(jsdouble year, jsdouble month, jsdouble date)
     jsdouble yearday;
     jsdouble monthday;
 
+    /* js98: NaN would index off the end of firstDayOfMonth. */
+    if (!JSDOUBLE_IS_FINITE(year) || !JSDOUBLE_IS_FINITE(month))
+	return year * 0 + month * 0;	/* NaN */
+
     year += floor(month / 12);
 
     month = fmod(month, 12);
     if (month < 0)
         month += 12;
 
-    leap = (DaysInYear((jsint) year) == 366);
+    leap = (DaysInYear(JSDOUBLE_TO_JSINT(year)) == 366);
 
     yearday = floor(TimeFromYear(year) / msPerDay);
     monthday = DayFromMonth(month, leap);

@@ -67,7 +67,7 @@ char   js_proto_str[]             = "__proto__";
 char   js_toString_str[]          = "toString";
 char   js_valueOf_str[]           = "valueOf";
 
-#define HASH_OBJECT(o)  ((PRHashNumber)(o) >> JSVAL_TAGBITS)
+#define HASH_OBJECT(o)  ((PRHashNumber)((pruword)(o) >> JSVAL_TAGBITS))
 #define HASH_INT(i)     ((PRHashNumber)(i))
 #define HASH_DOUBLE(dp) ((PRHashNumber)(((uint32*)(dp))[0] ^ ((uint32*)(dp))[1]))
 #define HASH_BOOLEAN(b) ((PRHashNumber)(b))

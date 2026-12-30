@@ -796,7 +796,7 @@ DefineProperty(JSContext *cx, JSObject *obj, const char *name, jsval value,
     JSProperty *prop;
 
     if (flags & JSPROP_INDEX) {
-	id = INT_TO_JSVAL((jsint)name);
+	id = INT_TO_JSVAL((jsint)(prword)name);
 	atom = NULL;
     } else {
 	atom = js_Atomize(cx, name, strlen(name), 0);
@@ -841,7 +841,7 @@ JS_DefineConstDoubles(JSContext *cx, JSObject *obj, JSConstDoubleSpec *cds)
 	 * so we don't need to GC-alloc constant doubles.
 	 */
 	jsdouble d = cds->dval;
-	jsint i = (jsint)d;
+	jsint i = JSDOUBLE_TO_JSINT(d);
 
 	value = (JSDOUBLE_IS_INT(d, i) && INT_FITS_IN_JSVAL(i))
 		? INT_TO_JSVAL(i)

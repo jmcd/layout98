@@ -907,7 +907,7 @@ ParseAtom(CompilerState *state)
 	  case '9':
 	    num = (uintN)JS7_UNDEC(c);
 	    for (c = *++cp; JS7_ISDEC(c); c = *++cp)
-		num = 10 * num - (uintN)JS7_UNDEC(c);
+		num = 10 * num + (uintN)JS7_UNDEC(c);	/* js98: was - */
 	    if (num > 9 && num > state->parenCount) {
 		cp = ocp;
 		goto do_octal;
@@ -2210,12 +2210,20 @@ MatchRegExp(MatchState *state, jsbytecode *pc, const jschar *cp)
 	    }
 	    return cp;
 
+/*
+ * js98: true if num is beyond the regexp's last group.  Such a reference used
+ * to read past maybeParens; treat it like a group that has not matched yet.
+ */
+#define NO_SUCH_PAREN(state, num)                                             \
+    ((ptrdiff_t)(num) >= (state)->parens - (state)->maybeParens)
+
 	  case REOP_BACKREF:
 	    num = (uintN)pc[1];
 	    parsub = &state->maybeParens[num];
-	    matchlen = (ptrdiff_t)parsub->length;
+	    matchlen = NO_SUCH_PAREN(state, num) ? 0 : (ptrdiff_t)parsub->length;
 	    matched = (cp + matchlen <= cpend &&
-		       !memcmp(cp, parsub->chars, matchlen * sizeof(jschar)));
+		       (matchlen == 0 ||
+			!memcmp(cp, parsub->chars, matchlen * sizeof(jschar))));
 	    break;
 
 /*
@@ -2230,7 +2238,7 @@ MatchRegExp(MatchState *state, jsbytecode *pc, const jschar *cp)
 	  case REOP_BACKREFi:
 	    num = (uintN)pc[1];
 	    parsub = &state->maybeParens[num];
-	    matchlen = (ptrdiff_t)parsub->length;
+	    matchlen = NO_SUCH_PAREN(state, num) ? 0 : (ptrdiff_t)parsub->length;
 	    matched = (cp + matchlen <= cpend);
 	    if (matched) {
 		for (i = 0; i < matchlen; i++) {

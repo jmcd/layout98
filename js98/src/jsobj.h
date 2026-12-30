@@ -85,8 +85,8 @@ struct JSSharpObjectMap {
 };
 
 #define SHARP_BIT       1
-#define IS_SHARP(he)	((jsatomid)(he)->value & SHARP_BIT)
-#define MAKE_SHARP(he)  ((he)->value = (void*)((jsatomid)(he)->value|SHARP_BIT))
+#define IS_SHARP(he)	((jsatomid)(pruword)(he)->value & SHARP_BIT)
+#define MAKE_SHARP(he)  ((he)->value = (void*)((pruword)(he)->value|SHARP_BIT))
 
 extern PRHashEntry *
 js_EnterSharpObject(JSContext *cx, JSObject *obj, jschar **sp);

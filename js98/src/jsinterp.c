@@ -149,11 +149,14 @@ static JSClass prop_iterator_class = {
 	jsint _i;                                                             \
 	jsval _v;                                                             \
 									      \
-	_i = (jsint)d;                                                        \
-	if (JSDOUBLE_IS_INT(d, _i) && INT_FITS_IN_JSVAL(_i)) {                \
+	/* js98: d may be a jsint, but the macros below look at its bits. */  \
+	jsdouble _d = (d);                                                    \
+									      \
+	_i = JSDOUBLE_TO_JSINT(_d);                                           \
+	if (JSDOUBLE_IS_INT(_d, _i) && INT_FITS_IN_JSVAL(_i)) {                \
 	    _v = INT_TO_JSVAL(_i);                                            \
 	} else {                                                              \
-	    ok = js_NewDoubleValue(cx, d, &_v);                               \
+	    ok = js_NewDoubleValue(cx, _d, &_v);                              \
 	    if (!ok)                                                          \
 		goto out;                                                     \
 	}                                                                     \
@@ -190,7 +193,7 @@ PopInt(JSContext *cx, jsint *ip, JSBool *validp)
     }
     if (!JS_ValueToNumber(cx, v, &d))
 	return JS_FALSE;
-    i = (jsint)d;
+    i = JSDOUBLE_TO_JSINT(d);
     *ip = i;
 #ifdef XP_PC
     if (JSDOUBLE_IS_NaN(d)) {
@@ -753,6 +756,7 @@ Interpret(JSContext *cx, jsval *result)
     void *mark;
     jsval *sp, *newsp;
     ptrdiff_t depth, len;
+    intN nheld;                 /* js98: operands a for/in op has popped */
     uintN argc, slot;
     JSOp op, op2;
     JSCodeSpec *cs;
@@ -969,9 +973,10 @@ Interpret(JSContext *cx, jsval *result)
 	  case JSOP_FORNAME:
 	    atom = GET_ATOM(cx, script, pc);
 	    id   = (jsval)atom;
-	    rval = POP();
-
 	    SAVE_SP(fp);
+	    rval = POP();
+	    nheld = 1;
+
 	    JS_LOCK_RUNTIME_VOID(rt, ok = js_FindVariable(cx, id, &obj, &prop));
 	    if (!ok)
 		goto out;
@@ -982,8 +987,10 @@ Interpret(JSContext *cx, jsval *result)
 	  case JSOP_FORPROP:
 	    atom = GET_ATOM(cx, script, pc);
 	    id   = (jsval)atom;
+	    SAVE_SP(fp);
 	    rval = POP();
 	    lval = POP();
+	    nheld = 2;
 	    goto do_forinloop;
 
 #define FIX_ELEMENT_ID(id) {                                                  \
@@ -1001,22 +1008,31 @@ Interpret(JSContext *cx, jsval *result)
 }
 
 	  case JSOP_FORELEM:
+	    SAVE_SP(fp);
 	    rval = POP();
 	    id   = POP();
 	    lval = POP();
+	    nheld = 3;
 
 	    /* If the index is other than a nonnegative int, atomize it. */
 	    FIX_ELEMENT_ID(id);
 
 	  do_forinloop:
+	    /*
+	     * js98: fp->sp still covers the nheld operands popped above, so the
+	     * GC can see them.  It used to be lowered here, which let the GC
+	     * free the object being enumerated while allocating its iterator.
+	     */
 	    /* Lock the entire bytecode's critical section if threadsafe. */
-	    SAVE_SP(fp);
 	    JS_LOCK_RUNTIME(rt);
 	    ok = js_ValueToObject(cx, rval, &obj);
 	    if (!ok) {
 		JS_UNLOCK_RUNTIME(rt);
 		goto out;
 	    }
+
+	    /* js98: ValueToObject may have made a new object; hold that instead. */
+	    sp[nheld - 1] = OBJECT_TO_JSVAL(obj);
 
 	    /* If the thing to the right of 'in' has no properties, break. */
 	    if (!obj) {
@@ -1057,8 +1073,18 @@ Interpret(JSContext *cx, jsval *result)
 		    ok = JS_FALSE;
 		    goto out;
 		}
-		OBJ_SET_SLOT(propobj, JSSLOT_PROP_OBJECT, OBJECT_TO_JSVAL(obj));
-		OBJ_SET_SLOT(propobj, JSSLOT_PROP_NEXT, PRIVATE_TO_JSVAL(NULL));
+		/*
+		 * js98: js_SetSlot raises map->freeslot, which bounds the slots
+		 * the GC marks.  OBJ_SET_SLOT doesn't, so obj went unmarked.
+		 */
+		if (!js_SetSlot(cx, propobj, JSSLOT_PROP_OBJECT,
+				OBJECT_TO_JSVAL(obj)) ||
+		    !js_SetSlot(cx, propobj, JSSLOT_PROP_NEXT,
+				PRIVATE_TO_JSVAL(NULL))) {
+		    JS_UNLOCK_RUNTIME(rt);
+		    ok = JS_FALSE;
+		    goto out;
+		}
 
 		/* Rewrite the iterator so we know to do the next case. */
 		*vp = OBJECT_TO_JSVAL(propobj);
@@ -1148,8 +1174,8 @@ Interpret(JSContext *cx, jsval *result)
 		    goto out;
 		}
 
-		/* Hold via sp[0] in case the GC runs under js_SetProperty. */
-		rval = sp[0] = STRING_TO_JSVAL(str);
+		/* Hold via the stack in case the GC runs under js_SetProperty. */
+		rval = sp[nheld - 1] = STRING_TO_JSVAL(str);
 	    }
 
 	    /* Set the variable obj[id] to refer to rval. */
@@ -1169,6 +1195,7 @@ Interpret(JSContext *cx, jsval *result)
 		dropAtom = JS_FALSE;
 	    }
 	    JS_UNLOCK_RUNTIME(rt);
+	    SAVE_SP(fp);
 	    PUSH_OPND(rval);
 	    break;
 

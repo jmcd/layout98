@@ -57,7 +57,7 @@ ValueToLength(JSContext *cx, jsval v, jsint *lengthp)
 	}
 	*lengthp = (d < 0 || d > JSVAL_INT_MAX || JSDOUBLE_IS_NaN(d))
 		   ? 0
-		   : (jsint)d;
+		   : JSDOUBLE_TO_JSINT(d);
     }
     return JS_TRUE;
 }
@@ -482,7 +482,8 @@ js_qsort_r(QSortArgs *qa, int lo, int hi)
 	while (i < j) {
 	    for (;;) {
 		b = (char *)qa->vec + j * qa->elsize;
-		if ((*qa->cmp)(b, pivot, qa->arg) <= 0)
+		/* js98: stop at lo, or an inconsistent cmp runs off the front. */
+		if (j <= lo || (*qa->cmp)(b, pivot, qa->arg) <= 0)
 		    break;
 		j--;
 	    }
@@ -564,7 +565,7 @@ sort_compare(const void *a, const void *b, void *arg)
 	if (!ok)
 	    ca->status = ok;
     }
-    return (int)cmp;
+    return JSDOUBLE_TO_JSINT(cmp);
 }
 
 static JSBool
@@ -880,7 +881,7 @@ array_splice(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
     ok = js_ValueToNumber(cx, *argv, &d);
     if (!ok)
 	goto out;
-    begin = (jsint)d;
+    begin = JSDOUBLE_TO_JSINT(d);
     if (begin < 0) {
 	begin += length;
 	if (begin < 0)
@@ -900,7 +901,7 @@ array_splice(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 	ok = js_ValueToNumber(cx, *argv, &d);
 	if (!ok)
 	    goto out;
-	count = (jsint)d;
+	count = JSDOUBLE_TO_JSINT(d);
 	if (count < 0)
 	    count = 0;
 	else if (count > delta)
@@ -1096,7 +1097,7 @@ array_slice(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 	ok = js_ValueToNumber(cx, argv[0], &d);
 	if (!ok)
 	    goto out;
-	begin = (jsint)d;
+	begin = JSDOUBLE_TO_JSINT(d);
 	if (begin < 0) {
 	    begin += length;
 	    if (begin < 0)
@@ -1109,7 +1110,7 @@ array_slice(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 	    ok = js_ValueToNumber(cx, argv[1], &d);
 	    if (!ok)
 		goto out;
-	    end = (jsint)d;
+	    end = JSDOUBLE_TO_JSINT(d);
 	    if (end < 0) {
 		end += length;
 		if (end < 0)

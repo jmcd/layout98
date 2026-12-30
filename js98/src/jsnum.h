@@ -66,6 +66,14 @@ PR_BEGIN_EXTERN_C
 #define JSDOUBLE_IS_INT(d, i)	JSDOUBLE_IS_INT_2(d, i)
 #endif
 
+/*
+ * js98: a bare (jsint)d is undefined when d is out of range, and compilers
+ * disagreed about it in 1998 too.  Wrap modulo 2^32 where d fits in 64 bits
+ * (what the Windows build did), else return INT_MIN.
+ */
+#define JSDOUBLE_TO_JSINT(d)                                                  \
+    ((d) > -9.2e18 && (d) < 9.2e18 ? (jsint)(PRInt64)(d) : (jsint)0x80000000)
+
 /* Initialize the Number class, returning its prototype object. */
 extern JSObject *
 js_InitNumberClass(JSContext *cx, JSObject *obj);

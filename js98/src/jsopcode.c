@@ -315,7 +315,8 @@ jschar js_EscapeMap[] = {
     '\t', 't',
     '\v', 'v',
     '"',  '"',
-    '\'', '\''
+    '\'', '\'',
+    0		/* js98: js_strchr ran off the end without this */
 };
 
 static char *

@@ -751,6 +751,9 @@ Statement(JSContext *cx, JSTokenStream *ts, JSCodeGenerator *cg)
 					  ts->principals, NULL);
 		    if (!script)
 			ok = JS_FALSE;
+		} else {
+		    /* js98: or these atoms keep stale indices. */
+		    js_DropUnmappedAtoms(cx, &cg2.atomList);
 		}
 		for (i = 0; i < (jsint)map.length; i++) {
 		    js_IndexAtom(cx, map.vector[i], &cg->atomList);
@@ -968,7 +971,8 @@ Statement(JSContext *cx, JSTokenStream *ts, JSCodeGenerator *cg)
 	    JSVAL_UNLOCK(cx, sc->value);
 	if (newlines)
 	    SCAN_NEWLINES(ts);
-	return js_PopStatement(cx, cg);
+	/* js98: used to ignore ok, reporting success after a syntax error. */
+	return ok && js_PopStatement(cx, cg);
       }
 #endif /* JS_HAS_SWITCH_STATEMENT */
 
@@ -1152,13 +1156,13 @@ Statement(JSContext *cx, JSTokenStream *ts, JSCodeGenerator *cg)
 		    return JS_FALSE;
 		CG_PUSH(cg, &cg2);
 		if (js_NewSrcNote2(cx, &cg2, SRC_SETLINE,
-				   (ptrdiff_t)TRUE_LINENO(ts)) < 0) {
+				   (ptrdiff_t)TRUE_LINENO(ts)) < 0 ||
+		    !Expr(cx, ts, &cg2) ||
+		    js_Emit1(cx, &cg2, JSOP_POP) < 0) {
+		    /* js98: give cg its atoms back so our caller drops them. */
+		    CG_POP(cg, &cg2);
 		    return JS_FALSE;
 		}
-		if (!Expr(cx, ts, &cg2))
-		    return JS_FALSE;
-		if (js_Emit1(cx, &cg2, JSOP_POP) < 0)
-		    return JS_FALSE;
 		CG_POP(cg, &cg2);
 	    }
 	}
@@ -2209,7 +2213,7 @@ EmitNumberOp(JSContext *cx, jsdouble dval, JSCodeGenerator *cg)
     JSAtom *atom;
     jsatomid atomIndex;
 
-    ival = (jsint)dval;
+    ival = JSDOUBLE_TO_JSINT(dval);
     if (JSDOUBLE_IS_INT(dval, ival) && INT_FITS_IN_JSVAL(ival)) {
 	if (ival == 0)
 	    return js_Emit1(cx, cg, JSOP_ZERO) >= 0;

@@ -1,0 +1,36 @@
+// Array, String, RegExp, Date, Math and Object methods, plus parser recovery.
+var a = [5, 3, 9, 1];
+print(a.join("-"), a.reverse(), a.push(7), a.pop(), a.shift(), a.unshift(8), a);
+print(a.splice(1, 2, "x", "y", "z"), a, a.slice(1, 3), a.concat([1, [2]]), a.length);
+a.length = 2; a[5] = "far"; print(a, a.length);
+print([3, 1, 2].sort(function (x, y) { return y - x; }));
+var s = "The quick brown fox";
+print(s.substring(4, 9), s.substr(-3, 3), s.slice(-3), s.indexOf("q"), s.lastIndexOf("o"));
+print(s.charAt(4), s.charCodeAt(4), s.charCodeAt("zz"), s.split(" "), s.match(/q\w+/), s.search(/brown/));
+print(s.replace(/o/g, "0"), s.toLowerCase(), "b".bold(), String.fromCharCode(72, 105));
+var re = /(\d+)-(\d+)/g, m;
+while ((m = re.exec("10-20 30-40")) != null) print(m[0], m[1], m[2], m.index, re.lastIndex);
+print(/^(a+)\1$/.test("aaaa"), /[^x-z]{2,3}?/.exec("wxabc"), RegExp.$1);
+print(new RegExp("a|b", "gi"));
+var d = new Date(98, 2, 31, 10, 20, 30); d.setMonth(13); print(d.getMonth(), d.getYear());
+print(isNaN(Date.UTC(98, 0 / 0, 1)), isNaN(Date.UTC(1 / 0, 1, 1)));
+print(Math.round(2.5), Math.pow(2, 10), Math.abs(-3), Math.atan2(1, 1), Math.min(3, -3));
+function P(x) { this.x = x; } P.prototype.get = function () { return this.x; };
+var p = new P(42); print(p.get(), p.constructor == P, p);
+var o = {a: 1, b: 2}; delete o.a; print(o, "" + o.a, o.toString());
+o.watch("b", function (id, was, now) { print(id, was, now); return now * 2; }); o.b = 5; print(o.b);
+function v() { return arguments.length + v.arity; } print(v(1, 2, 3), v.apply(null, [1, 2]));
+do { var i = (i || 0) + 1; } while (i < 5); print(i);
+print(parseInt("077"), parseInt("z", 36), (3.7).toString(), 1e5 % 7, "5" * "2", "5" + 2);
+with (o) { b = 9; } print(1 < 2 && "yes" || "no", !0, ~~3.9, void 0);
+print(eval("({x:[1,,3]})"), unescapedName = 3);
+switch ("k") { case "j": print("j"); case "k": print("k"); default: print("fell"); }
+print(function () { return "\x01\t\u4e00\"q"; });
+var c = 0, q = [3, 1, 2, 5, 4]; q.sort(function () { return 1; }); print(q.length);
+print(/(a)\2b/.test("ab"), /(a)\2b/i.test("AB"), /(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10/.test("abcdefghijj"));
+var arr = [], pick = {}, seen = "";
+for (pick.key in {deep: {er: [1, 2]}}) seen += pick.key;
+var src = {p: 1, q: 2, r: 3}, idx = 0;
+for (arr[idx++] in src) ;
+for (var ch in "str") seen += ch;
+print(seen, arr);

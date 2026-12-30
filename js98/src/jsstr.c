@@ -179,7 +179,7 @@ str_substring(JSContext *cx, JSObject *obj, uintN argc, jsval *argv,
 	if (!JS_ValueToNumber(cx, argv[0], &d))
 	    return JS_FALSE;
 	length = (jsint)str->length;
-	begin = (jsint)d;
+	begin = JSDOUBLE_TO_JSINT(d);
 	if (begin < 0)
 	    begin = 0;
 	else if (begin > length)
@@ -190,7 +190,7 @@ str_substring(JSContext *cx, JSObject *obj, uintN argc, jsval *argv,
 	} else {
 	    if (!JS_ValueToNumber(cx, argv[1], &d))
 		return JS_FALSE;
-	    end = (jsint)d;
+	    end = JSDOUBLE_TO_JSINT(d);
 	    if (end < 0)
 		end = 0;
 	    else if (end > length)
@@ -316,7 +316,7 @@ str_charCodeAt(JSContext *cx, JSObject *obj, uintN argc, jsval *argv,
 
     if (!JS_ValueToNumber(cx, argv[0], &d))
 	return JS_FALSE;
-    index = (size_t)d;
+    index = (d > -1 && d < str->length) ? (size_t)d : str->length;
     *rval = (index < str->length) ? INT_TO_JSVAL((jsint)str->chars[index])
 				  : JS_GetNaNValue(cx);
     return JS_TRUE;
@@ -379,7 +379,7 @@ str_indexOf(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
     if (argc > 1) {
 	if (!JS_ValueToNumber(cx, argv[1], &d))
 	    return JS_FALSE;
-	i = (jsint)d;
+	i = JSDOUBLE_TO_JSINT(d);
 	if (i < 0)
 	    i = 0;
 	else if (i > textlen)
@@ -444,7 +444,7 @@ str_lastIndexOf(JSContext *cx, JSObject *obj, uintN argc, jsval *argv,
     if (argc > 1) {
 	if (!JS_ValueToNumber(cx, argv[1], &d))
 	    return JS_FALSE;
-	i = (jsint)d;
+	i = JSDOUBLE_TO_JSINT(d);
 	if (i < 0)
 	    i = 0;
 	else if (i > textlen - patlen)
@@ -1155,7 +1155,7 @@ str_split(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 	if (argc > 1) {
 	    if (!JS_ValueToNumber(cx, argv[1], &d))
 		return JS_FALSE;
-	    limit = (jsint)d;
+	    limit = JSDOUBLE_TO_JSINT(d);
 	    limited = JS_TRUE;
 	} else {
 	    limited = JS_FALSE;
@@ -1243,7 +1243,7 @@ str_substr(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 	if (!JS_ValueToNumber(cx, argv[0], &d))
 	    return JS_FALSE;
 	length = (jsint)str->length;
-	begin = (jsint)d;
+	begin = JSDOUBLE_TO_JSINT(d);
 	if (begin < 0) {
 	    begin += length;
 	    if (begin < 0)
@@ -1257,7 +1257,7 @@ str_substr(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 	} else {
 	    if (!JS_ValueToNumber(cx, argv[1], &d))
 		return JS_FALSE;
-	    end = (jsint)d;
+	    end = JSDOUBLE_TO_JSINT(d);
 	    if (end < 0)
 		end = 0;
 	    end += begin;
@@ -1404,7 +1404,7 @@ str_slice(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 	if (!JS_ValueToNumber(cx, argv[0], &d))
 	    return JS_FALSE;
 	length = (jsint)str->length;
-	begin = (jsint)d;
+	begin = JSDOUBLE_TO_JSINT(d);
 	if (begin < 0) {
 	    begin += length;
 	    if (begin < 0)
@@ -1418,7 +1418,7 @@ str_slice(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
 	} else {
 	    if (!JS_ValueToNumber(cx, argv[1], &d))
 		return JS_FALSE;
-	    end = (jsint)d;
+	    end = JSDOUBLE_TO_JSINT(d);
 	    if (end < 0) {
 		end += length;
 		if (end < 0)
@@ -1948,7 +1948,7 @@ js_DeflateString(JSContext *cx, const jschar *chars, size_t length)
 PR_STATIC_CALLBACK(PRHashNumber)
 js_hash_string_pointer(const void *key)
 {
-    return (PRHashNumber)key >> JSVAL_TAGBITS;
+    return (PRHashNumber)((pruword)key >> JSVAL_TAGBITS);
 }
 
 static PRHashTable *

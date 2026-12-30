@@ -109,7 +109,7 @@ num_parseInt(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
     if (argc > 1) {
 	if (!JS_ValueToNumber(cx, argv[1], &d))
 	    return JS_FALSE;
-	radix = (jsint)d;
+	radix = JSDOUBLE_TO_JSINT(d);
     } else {
 	radix = 0;
     }
@@ -177,12 +177,12 @@ num_toString(JSContext *cx, JSObject *obj, uintN argc, jsval *argv, jsval *rval)
     if (argc != 0) {
 	if (!JS_ValueToNumber(cx, argv[0], &radix))
 	    return JS_FALSE;
-	base = (jsint)radix;
+	base = JSDOUBLE_TO_JSINT(radix);
 	if (base < 2 || base > 36) {
 	    JS_ReportError(cx, "illegal radix %d", base);
 	    return JS_FALSE;
 	}
-	ival = (jsint) d;
+	ival = JSDOUBLE_TO_JSINT(d);
 	bp = buf + sizeof buf;
 	for (*--bp = '\0'; ival != 0 && --bp >= buf; ival /= base) {
 	    dval = ival % base;
@@ -354,7 +354,7 @@ js_NewNumberValue(JSContext *cx, jsdouble d, jsval *rval)
 {
     jsint i;
 
-    i = (jsint)d;
+    i = JSDOUBLE_TO_JSINT(d);
     if (JSDOUBLE_IS_INT(d, i) && INT_FITS_IN_JSVAL(i)) {
 	*rval = INT_TO_JSVAL(i);
     } else {
@@ -391,7 +391,7 @@ js_NumberToString(JSContext *cx, jsdouble d)
     jsint i;
     char buf[32];
 
-    i = (jsint)d;
+    i = JSDOUBLE_TO_JSINT(d);
     if (JSDOUBLE_IS_INT(d, i)) {
 	PR_snprintf(buf, sizeof buf, "%ld", (long)i);
     } else {
@@ -480,7 +480,7 @@ js_ValueToUint16(JSContext *cx, jsval v, uint16 *ip)
 	*ip = 0;
 	return JS_TRUE;
     }
-    i = (jsuint)d;
+    i = (jsuint)JSDOUBLE_TO_JSINT(d);
     if ((jsdouble)i == d) {
 	*ip = (uint16)i;
 	return JS_TRUE;
