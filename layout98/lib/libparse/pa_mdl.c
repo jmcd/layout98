@@ -813,7 +813,7 @@ PA_TagHasParams(PA_Tag *tag)
 	 *
 	 * If not, punt here.
 	 */
-	if (buf[len - 1] != '>')
+	if (len < 1 || buf[len - 1] != '>')	/* layout98: a clone can be empty */
 	{
 		PA_UNLOCK(tag->data);
 		return(FALSE);
@@ -875,7 +875,7 @@ PA_FetchRequestedNameValues(PA_Tag *tag, char *namesToFind[], int32 numNamesToFi
 	 *
 	 * If not, punt here.
 	 */
-	if (buf[len - 1] != '>')
+	if (len < 1 || buf[len - 1] != '>')	/* layout98: a clone can be empty */
 	{
 		PA_UNLOCK(tag->data);
 		return;
@@ -1222,7 +1222,7 @@ PA_FetchParamValue(PA_Tag *tag, char *param_name, uint16 win_csid)
 	 *
 	 * If not, punt here.
 	 */
-	if (buf[len - 1] != '>')
+	if (len < 1 || buf[len - 1] != '>')	/* layout98: a clone can be empty */
 	{
 		PA_UNLOCK(tag->data);
 		return(NULL);
@@ -1565,7 +1565,7 @@ PA_FetchAllNameValues(PA_Tag *tag, char ***names, char ***values, uint16 win_csi
 	 *
 	 * If not, punt here.
 	 */
-	if (buf[len - 1] != '>')
+	if (len < 1 || buf[len - 1] != '>')	/* layout98: a clone can be empty */
 	{
 		PA_UNLOCK(tag->data);
 		return(0);
@@ -1918,7 +1918,7 @@ PA_HasMocha(PA_Tag *tag)
 	 *
 	 * If not, punt here.
 	 */
-	if (buf[len - 1] != '>')
+	if (len < 1 || buf[len - 1] != '>')	/* layout98: a clone can be empty */
 	{
 		PA_UNLOCK(tag->data);
 		return(FALSE);

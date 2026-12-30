@@ -13,7 +13,11 @@ typedef struct Frame { struct Frame *next; MWContext *cx; int x, y, w, h; char *
 extern Frame *host_frames;
 
 /* page.c */
-extern MWContext *host_load(const char *path);	/* NULL, with a message, on failure */
+#define MAX_SIDE 0x7FFF		/* the compositor's largest coordinate */
+/* Both give NULL, with a message, on failure. */
+extern MWContext *host_load(const char *path);
+extern MWContext *host_load_html(const char *address, const char *html, size_t len);
+extern int host_draw(MWContext *cx);	/* the whole page onto the canvas; 0 on failure */
 extern const char *host_type_name(int type);
 
 /* draw.c */

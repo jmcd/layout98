@@ -1,6 +1,7 @@
 /*
- * Load an HTML file: parse it, lay it out, and leave the result in the
- * returned context's document state.
+ * Load a page: parse it, lay it out, and leave the result in the returned
+ * context's document state.  One page per run: layout and the front end keep
+ * their state in globals.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,18 +42,17 @@ static void unblock_images(MWContext *cx)
 	    host_type_name(top->layout_blocking_element->type));
 }
 
-MWContext *host_load(const char *path)
+#define CHUNK 4096		/* the network delivered pages in pieces */
+
+MWContext *host_load_html(const char *address, const char *html, size_t len)
 {
     PA_InitData init;
     MWContext *cx = calloc(1, sizeof *cx);
     URL_Struct *url;
     NET_StreamClass *stream;
     lo_TopState *top;
-    char buf[4096], name[1024];
-    FILE *f;
+    char buf[CHUNK];		/* the parser may write to what it is given */
     size_t n;
-
-    if (!(f = fopen(path, "rb"))) { perror(path); return NULL; }
 
     cx->type = MWContextBrowser;
     cx->funcs = host_functions();
@@ -63,26 +63,68 @@ MWContext *host_load(const char *path)
     cx->img_cx = (IL_GroupContext *)cx;	/* only has to exist: see IL_GetImage */
     draw_start(cx);
 
-    snprintf(name, sizeof name, "file:%s", path);
-    url = NET_CreateURLStruct(name, NET_DONT_RELOAD);
+    url = NET_CreateURLStruct(address, NET_DONT_RELOAD);
     url->content_type = strdup("text/html");
     init.output_func = LO_ProcessTag;
     stream = PA_BeginParseMDL(FO_PRESENT, &init, url, cx);
-    if (!stream) { fprintf(stderr, "%s: parser would not start\n", path); return NULL; }
+    if (!stream) { fprintf(stderr, "%s: parser would not start\n", address); return NULL; }
 
-    while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+    for (; len > 0; html += n, len -= n) {
+	n = len < CHUNK ? len : CHUNK;
+	memcpy(buf, html, n);
 	if (stream->put_block(stream, buf, n) < 0) {
-	    fprintf(stderr, "%s: parser reported an error\n", path);
+	    fprintf(stderr, "%s: parser reported an error\n", address);
 	    return NULL;
 	}
 	unblock_images(cx);
     }
-    fclose(f);
     stream->complete(stream);
     unblock_images(cx);
     host_run_timers(1000);
 
     top = lo_FetchTopState(cx->doc_id);
-    if (!top || !top->doc_state) { fprintf(stderr, "%s: no document\n", path); return NULL; }
+    if (!top || !top->doc_state) { fprintf(stderr, "%s: no document\n", address); return NULL; }
     return cx;
+}
+
+MWContext *host_load(const char *path)
+{
+    MWContext *cx;
+    char *html = NULL, *bigger, address[1024];
+    size_t len = 0, max = 0, n;
+    FILE *f;
+
+    if (!(f = fopen(path, "rb"))) { perror(path); return NULL; }
+    do {
+	if (len == max) {
+	    if (!(bigger = realloc(html, max += 65536))) {
+		fprintf(stderr, "%s: out of memory\n", path);
+		free(html); fclose(f);
+		return NULL;
+	    }
+	    html = bigger;
+	}
+	len += n = fread(html + len, 1, max - len, f);
+    } while (n > 0);
+    if (ferror(f)) { perror(path); free(html); fclose(f); return NULL; }
+    fclose(f);
+    snprintf(address, sizeof address, "file:%s", path);
+    cx = host_load_html(address, html, len);
+    free(html);
+    return cx;
+}
+
+int host_draw(MWContext *cx)
+{
+    int w = host_doc_width > host_width ? host_doc_width : host_width;
+    int h = host_doc_height > host_height ? host_doc_height : host_height;
+
+    if (w > MAX_SIDE || h > MAX_SIDE) {
+	fprintf(stderr, "page is %dx%d; drawing only the first %d pixels\n", w, h, MAX_SIDE);
+	if (w > MAX_SIDE) w = MAX_SIDE;
+	if (h > MAX_SIDE) h = MAX_SIDE;
+    }
+    if (draw_page(cx, w, h)) return 1;
+    fprintf(stderr, "out of memory\n");
+    return 0;
 }

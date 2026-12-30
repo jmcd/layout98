@@ -951,6 +951,15 @@ jss_TagAddStyleProperties(StyleTag *tag, StyleStruct *style)
 	}
 }
 
+/* layout98: the function above was cast to a RULECALLBACK, whose result and
+ * second argument differ; WebAssembly stops on such a call.  The result is unused. */
+static JSBool
+jss_AddRuleProperties(StyleTag *tag, void *style)
+{
+	jss_TagAddStyleProperties(tag, (StyleStruct *)style);
+	return JS_TRUE;
+}
+
 /*
  * This routine will find all the selectors that apply and add their
  * properties to the style struct
@@ -963,7 +972,7 @@ jss_AddMatchingSelectors(JSSContext *jc, StyleTag *tag, StyleAndTagStack *styleS
 	 * its properties
 	 */
 	if (tag->rules) {
-		jss_EnumApplicableRules(jc, tag->rules, styleStack, (RULECALLBACK)jss_TagAddStyleProperties,
+		jss_EnumApplicableRules(jc, tag->rules, styleStack, jss_AddRuleProperties,
 			STYLESTACK_GetStyleByIndex(styleStack, 0));
 	}
 }

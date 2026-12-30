@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>layout98</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+         font: 14px/1.4 system-ui, sans-serif; background: #c0c0c0; color: #000; }
+  header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 8px 12px; }
+  h1 { font-size: 16px; margin: 0; }
+  #status { margin-left: auto; font-variant-numeric: tabular-nums; }
+  main { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 12px 12px; }
+  #source { width: 34%; min-width: 160px; max-width: 80%; resize: horizontal; padding: 8px;
+            border: 1px solid #555; font: 13px/1.45 ui-monospace, monospace; background: #fff; color: #000; }
+  #window { flex: 1; min-width: 0; overflow: auto scroll;
+            border: 1px solid #555; background: #fff; }
+  canvas { display: block; }
+  #error { margin: 0 12px 8px; padding: 8px; border: 1px solid #900; background: #fff; color: #900;
+           white-space: pre-wrap; max-height: 30vh; overflow: auto; }
+  @media (max-width: 700px) {
+    main { flex-direction: column; }
+    #source { width: 100%; max-width: none; height: 35%; resize: none; }
+  }
+</style>
+<header>
+  <h1>Netscape’s 1998 layout engine</h1>
+  <label>Open a page: <input type="file" id="file" accept=".html,.htm,.txt,text/html"></label>
+  <span id="status" role="status">Loading…</span>
+</header>
+<pre id="error" role="alert" hidden></pre>
+<main>
+  <textarea id="source" aria-label="HTML source" spellcheck="false">
+&lt;TITLE>Welcome&lt;/TITLE>
+&lt;BODY BGCOLOR="#FFFFFF">
+&lt;H1>It is 1998 again&lt;/H1>
+&lt;P>&lt;FONT FACE="Arial" COLOR="#990000">Paste any HTML&lt;/FONT> on the
+left, or open a file. Netscape's own &lt;B>parser&lt;/B>, &lt;I>layout
+engine&lt;/I> and &lt;TT>compositor&lt;/TT> draw it here.
+&lt;HR>
+&lt;TABLE BORDER=2 CELLPADDING=6 ALIGN=RIGHT>
+&lt;TR BGCOLOR="#CCCCFF">&lt;TH>Browser&lt;TH>Year
+&lt;TR>&lt;TD>Navigator 2&lt;TD>1996
+&lt;TR>&lt;TD>Communicator 4&lt;TD>1997
+&lt;/TABLE>
+&lt;UL>
+&lt;LI>Tables, frames and forms work
+&lt;LI>&lt;A HREF="about:">Links&lt;/A> are drawn but not followed
+&lt;LI>Pictures, scripts and style sheets come later
+&lt;/UL>
+&lt;FORM>&lt;INPUT VALUE="A text field"> &lt;INPUT TYPE=SUBMIT VALUE="A button">&lt;/FORM>
+</textarea>
+  <div id="window" tabindex="0" aria-label="The drawn page"><canvas id="canvas" role="img"></canvas></div>
+</main>
+<script type="module">
+  import { loadEngine, encode, decode } from "./engine.js";
+
+  const $ = id => document.getElementById(id);
+  const source = $("source"), pane = $("window"), canvas = $("canvas");
+  let draw, wanted = false, busy = false, drawnWidth = 0, timer;
+
+  function showError(error) {
+    $("error").hidden = !error;
+    $("error").textContent = error ? error.message : "";
+  }
+
+  // One drawing at a time; whatever changed meanwhile is drawn after it.
+  async function redraw() {
+    wanted = true;
+    if (busy || !draw) return;
+    busy = true;
+    while (wanted) {
+      wanted = false;
+      const width = drawnWidth = pane.clientWidth, height = pane.clientHeight;
+      if (!width || !height) continue;
+      const start = performance.now();
+      try {
+        const page = await draw(encode(source.value || " "), { width, height });
+        canvas.width = page.width;
+        canvas.height = page.height;
+        canvas.getContext("2d").putImageData(new ImageData(page.pixels, page.width, page.height), 0, 0);
+        canvas.setAttribute("aria-label", page.title || "Untitled page");
+        document.title = page.title ? `${page.title} – layout98` : "layout98";
+        $("status").textContent =
+          `${page.width} × ${page.height}, ${Math.round(performance.now() - start)} ms`;
+        showError(null);
+      } catch (error) {
+        $("status").textContent = "Not drawn";
+        showError(error);
+      }
+    }
+    busy = false;
+  }
+  const redrawSoon = () => { clearTimeout(timer); timer = setTimeout(redraw, 150); };
+
+  source.addEventListener("input", redrawSoon);
+  new ResizeObserver(() => { if (pane.clientWidth !== drawnWidth) redrawSoon(); }).observe(pane);
+  $("file").addEventListener("click", event => { event.target.value = ""; });	// allow the same file again
+  $("file").addEventListener("change", async event => {
+    const [file] = event.target.files;
+    if (!file) return;
+    source.value = decode(new Uint8Array(await file.arrayBuffer()));
+    pane.scrollTo(0, 0);
+    redraw();
+  });
+
+  try {
+    draw = await loadEngine();
+    redraw();
+  } catch (error) {
+    $("status").textContent = "Not loaded";
+    showError(error);
+  }
+</script>

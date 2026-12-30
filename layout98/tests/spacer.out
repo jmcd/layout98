@@ -1,0 +1,10 @@
+title "Spacers and a bare SELECT"  window 640  document 632x369
+text      x=8    y=8    w=43   h=19   16px "Before"
+text      x=51   y=8    w=0    h=0   
+text      x=111  y=8    w=93   h=19   16px "after 60 pixels "
+text      x=320  y=151  w=304  h=19   16px "beside a block half as wide as the window and a"
+text      x=8    y=170  w=97   h=19   16px "quarter as high "
+text      x=8    y=208  w=54   h=19   16px "One line"
+text      x=8    y=267  w=101  h=19   16px "40 pixels lower "
+form      x=8    y=305  w=41   h=37  
+text      x=49   y=314  w=81   h=19   16px " no attributes"

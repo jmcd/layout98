@@ -12,12 +12,10 @@
 #define STBI_WRITE_NO_SIMD
 #include "stb_image_write.h"
 
-#define MAX_SIDE 0x7FFF		/* the compositor's largest coordinate */
-
 int main(int argc, char **argv)
 {
     MWContext *cx;
-    int c, w, h;
+    int c;
 
     while ((c = getopt(argc, argv, "w:h:v")) != -1) {
 	if (c == 'w') host_width = atoi(optarg);
@@ -33,16 +31,8 @@ usage:	fprintf(stderr, "usage: render [-w width] [-h height] [-v] page.html out.
 	return 2;
     }
     if (!(cx = host_load(argv[optind]))) return 1;
-
-    w = host_doc_width > host_width ? host_doc_width : host_width;
-    h = host_doc_height > host_height ? host_doc_height : host_height;
-    if (w > MAX_SIDE || h > MAX_SIDE) {
-	fprintf(stderr, "render: page is %dx%d; drawing only the first %d pixels\n", w, h, MAX_SIDE);
-	if (w > MAX_SIDE) w = MAX_SIDE;
-	if (h > MAX_SIDE) h = MAX_SIDE;
-    }
-    if (!draw_page(cx, w, h)) { fprintf(stderr, "render: out of memory\n"); return 1; }
-    if (!stbi_write_png(argv[optind + 1], w, h, 4, canvas.px, w * 4)) {
+    if (!host_draw(cx)) return 1;
+    if (!stbi_write_png(argv[optind + 1], canvas.w, canvas.h, 4, canvas.px, canvas.w * 4)) {
 	fprintf(stderr, "render: cannot write %s\n", argv[optind + 1]);
 	return 1;
     }
