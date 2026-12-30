@@ -58,7 +58,7 @@ ENTRIES := $(shell sed -n 's/^[a-zA-Z][a-zA-Z0-9 ]*[ *]\(web_[a-z_]*\).*/,_\1/p'
 WEBFLAGS := -Wl,--fatal-warnings -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker,node \
 	-sALLOW_MEMORY_GROWTH -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM \
 	-sEXPORTED_FUNCTIONS=_malloc,_free$(ENTRIES) \
-	-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,HEAP32,ccall
+	-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,HEAPU16,HEAP32,ccall
 WEBFILES := $(wildcard web/* web/*/*) $(wildcard fonts/*) LICENSE
 $(OBJ)/web/layout98.mjs: $(OBJ)/host/web.o $(COMMON) $(WEBFILES) js98
 	@mkdir -p $(@D)/fonts
@@ -78,8 +78,7 @@ check-debug check-asan: check-%: %
 	tests/run.sh build/$*
 web: wasm
 serve: web
-	@echo "Open http://localhost:$(PORT)/ (Ctrl-C stops)"
-	@python3 -m http.server -b 127.0.0.1 -d build/wasm/web $(PORT)
+	@python3 serve.py -p $(PORT) build/wasm/web
 check-web: check-wasm check-wasm-asan
 check-wasm check-wasm-asan: check-%: %
 	node tests/web.mjs build/$*/web

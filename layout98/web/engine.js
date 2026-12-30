@@ -1,6 +1,7 @@
 // Loads the WebAssembly build of Netscape's 1998 engine and opens pages with it.
 // Works in a browser and in node; `read` turns a file name into its bytes.
 import createInstance from "./layout98.mjs";
+import { charset as charsetNamed, read as readText } from "./charset.js";
 
 const FONTS = ["Serif", "Sans", "Mono"].flatMap(family =>
   ["Regular", "Bold", "Italic", "BoldItalic"].map(style => `Liberation${family}-${style}.ttf`));
@@ -20,7 +21,18 @@ function askPerson(kind, text, usual) {
   return "";
 }
 
+const NOTHING = { status: 0, type: "", bytes: new Uint8Array(0) };
+const NO_FILES = { ready: () => NOTHING };
+
 // Gives open(html, options), where html is bytes.  It returns a Page.
+//
+// charset says what the bytes mean; see charset.js.  files is where the page gets
+// its images, scripts, style sheets and layers.  Each function takes a request,
+// { address, kind, referer }, and gives a reply, { status, type, bytes }, whose
+// status is HTTP's or 0:
+//   ready(request)     at once, or null if it takes time; the other two are then used
+//   fetch(request)     a promise of the reply
+//   fetchNow(request)  the reply, however long that takes; the page can do nothing else
 export async function loadEngine(read = fetchBytes) {
   const [code, ...fonts] = await Promise.all(
     [read("layout98.wasm"), ...FONTS.map(name => read(`fonts/${name}`))]);
@@ -28,9 +40,10 @@ export async function loadEngine(read = fetchBytes) {
 
   // The engine keeps a page's state in global variables, so every page gets its
   // own instance.  The compiled code and the font files are shared.
-  return async function open(html, { width, height, address = "file:page.html", ask = askPerson }) {
+  return async function open(html, { width, height, address = "file:page.html",
+    ask = askPerson, files = NO_FILES, charset = charsetNamed("windows-1252") }) {
     const messages = [];
-    let module;
+    let module, page;
     const engine = await createInstance({
       instantiateWasm(imports, done) {
         const instance = new WebAssembly.Instance(compiled, imports);
@@ -46,22 +59,25 @@ export async function loadEngine(read = fetchBytes) {
         FS.chdir("/files");
       }],
       ask(...texts) {
-        const answer = ask(...texts.map(at => stringAt(module, at)));
-        return answer === null ? 0 : copyString(module, answer);
+        const answer = ask(...texts.map(at => stringAt(module, at, charset)));
+        return answer === null ? 0 : copyString(module, answer, charset);
       },
+      fetchNow: id => page.fetchNow(id),
       print: line => messages.push(line),
       printErr: line => messages.push(line),
     });
-    return new Page(engine, messages, html, width, height, address);
+    page = new Page(engine, messages, files, charset);
+    page.open(html, width, height, address);
+    return page;
   };
 }
 
-function stringAt({ HEAPU8 }, at) {
-  return at ? latin1.decode(HEAPU8.slice(at, HEAPU8.indexOf(0, at))) : null;
+function stringAt({ HEAPU8 }, at, charset) {
+  return at ? charset.decode(HEAPU8.slice(at, HEAPU8.indexOf(0, at))) : null;
 }
 
-function copyString(engine, text) {
-  const bytes = encode(text.replaceAll("\0", "")), at = engine._malloc(bytes.length + 1);
+function copyString(engine, text, charset) {
+  const bytes = charset.encode(text.replaceAll("\0", "")), at = engine._malloc(bytes.length + 1);
   if (!at) throw new Error("out of memory");
   engine.HEAPU8.set(bytes, at);
   engine.HEAPU8[at + bytes.length] = 0;
@@ -81,6 +97,8 @@ const WANTS = { 1: "focus", 2: "blur", 3: "select" };	// FORM_FOCUS... in host/h
 const KEYS = { down: 0, press: 1, up: 2 };
 
 const DOWN = 0, UP = 1, MOVE = 3;	// CL_EventType
+const KINDS = ["image", "script", "style", "html"];	// FETCH_IMAGE... in host/host.h
+const PATIENCE = 40;	// ms to wait for more files after one came, to lay out once for all
 
 // One open page.  Drop it to close it.  Points and sizes are in pixels from the
 // top left of the document; a control is named by its place in controls().
@@ -89,20 +107,119 @@ const DOWN = 0, UP = 1, MOVE = 3;	// CL_EventType
 // the document.  So after each: look at changed(), the size and the title again;
 // see if controlsVersion is another; and ask request(), go(), wanted() and
 // scrollTo() what the script wants of the browser.
+//
+// The page is there before all of its files are.  When some have come, onFiles is
+// called, and the next call of timers() gives them to the page, which goes on from
+// where it had to stop.
 export class Page {
   #engine;
-  #files = new Map();		// what has been chosen in file controls
+  #files;			// where linked files come from
+  #requests = new Map();	// those that have not come: id -> request
+  #unasked = [];		// ids of requests that nobody has been asked for
+  #arrived = [];		// [id, reply], not yet given to the page
+  #waiting;			// the timer until onFiles
+  #attached = new Map();	// what has been chosen in file controls
+  #filling = null;		// what fill() has yet to put into controls to come
 
-  constructor(engine, messages, html, width, height, address) {
+  constructor(engine, messages, files, charset) {
     this.#engine = engine;
+    this.#files = files;
     this.messages = messages;
+    this.charset = charset;
+    this.onFiles = null;
+  }
+
+  // For loadEngine only.
+  open(html, width, height, address) {
     this.address = address;
-    const copy = engine._malloc(html.length || 1);
-    if (!copy) throw new Error("out of memory");
-    engine.HEAPU8.set(html, copy);
+    const table = this.#copy(new Uint8Array(this.charset.table.buffer));
+    this.#call("charset", table);
+    this.#engine._free(table);
+    const copy = this.#copy(html);
     const drawn = this.#call("open", address, copy, html.length, width, height);
-    engine._free(copy);
-    if (!drawn) throw new Error(messages.join("\n") || "the page could not be drawn");
+    this.#engine._free(copy);
+    if (!drawn) throw new Error(this.messages.join("\n") || "the page could not be drawn");
+    // Time stands still while there are files that can be had at once, so that a
+    // page which has them all is always the same.
+    do this.#call("timers"); while (this.#pump());
+    this.#call("go_live");
+  }
+
+  #copy(bytes) {
+    const at = this.#engine._malloc(bytes.length || 1);
+    if (!at) throw new Error("out of memory");
+    this.#engine.HEAPU8.set(bytes, at);
+    return at;
+  }
+
+  // ---- files ----
+
+  // How many files the page still waits for.
+  get loading() { return this.#requests.size; }
+
+  // Notes what the page asks for.
+  #collect() {
+    const fresh = [];
+    for (let id; (id = this.#call("fetch"));) {
+      const request = { address: this.#addressAt(this.#call("fetch_address")),
+        referer: this.#addressAt(this.#call("fetch_referer")) || this.address,
+        kind: KINDS[this.#call("fetch_kind")] };
+      this.#requests.set(id, request);
+      fresh.push(id);
+    }
+    return fresh;
+  }
+
+  // Asks for what the page wants and gives it what has come.  Returns whether that
+  // was anything.
+  #pump() {
+    for (const id of [...this.#unasked.splice(0), ...this.#collect()]) {
+      const request = this.#requests.get(id), reply = request && this.#files.ready(request);
+      if (!request) continue;				// fetchNow got it
+      if (reply) this.#arrived.push([id, reply]);
+      else this.#files.fetch(request).then(reply => this.#came(id, reply),
+        () => this.#came(id, NOTHING));
+    }
+    const some = this.#arrived.splice(0);
+    some.forEach(([id, reply]) => this.#deliver(id, reply));
+    return some.length > 0;
+  }
+
+  #came(id, reply) {
+    if (!this.#requests.has(id)) return;		// fetchNow was faster
+    this.#arrived.push([id, reply]);
+    this.#waiting ??= setTimeout(() => {
+      this.#waiting = undefined;
+      this.onFiles?.();
+    }, PATIENCE);
+  }
+
+  #deliver(id, { status, type, bytes }) {
+    const request = this.#requests.get(id);
+    if (!request) return;
+    this.#requests.delete(id);
+    if (request.kind !== "image" && status) {
+      const { text, from } = readText(bytes, type, this.charset.name);
+      if (from !== this.charset.name) bytes = this.charset.encode(text);
+    }
+    const at = this.#copy(bytes);
+    this.#call("arrived", id, status, type.replace(/;.*/s, "").trim().toLowerCase(), at, bytes.length);
+    this.#engine._free(at);
+  }
+
+  // A script waits for layout, and layout for this file.  Called by the engine.
+  fetchNow(id) {
+    this.#unasked.push(...this.#collect());
+    const request = this.#requests.get(id);
+    if (!request) return 0;
+    let reply = this.#arrived.find(([other]) => other === id)?.[1];
+    try {
+      reply ??= this.#files.ready(request) ?? this.#files.fetchNow(request);
+    } catch (error) {
+      this.messages.push(`${request.address}: ${error.message}`);
+    }
+    this.#deliver(id, reply ?? NOTHING);
+    return 1;
   }
 
   get width() { return this.#call("width"); }
@@ -111,8 +228,14 @@ export class Page {
   // The text for the bottom of the window: a link's address, or a script's words.
   get status() { return this.#string(this.#call("status")) ?? ""; }
 
-  // Run the timers that are due.  Returns how many ms until the next, or -1.
-  timers() { return this.#call("timers"); }
+  // Take in the files that have come and run the timers that are due.  Returns how
+  // many ms until the next, or -1.
+  timers() {
+    let next;
+    do next = this.#call("timers"); while (this.#pump());
+    this.#fillMore();
+    return next;
+  }
 
   // What a script asked for, once: how far to go in the history, or 0; where to
   // scroll to, or null; { control, what } with "focus", "blur" or "select", or null.
@@ -132,7 +255,7 @@ export class Page {
     const engine = this.#engine, copies = [];
     const plain = args.map(arg => {
       if (typeof arg !== "string") return Number(arg);
-      const at = copyString(engine, arg);
+      const at = copyString(engine, arg, this.charset);
       copies.push(at);
       return at;
     });
@@ -145,7 +268,16 @@ export class Page {
     }
   }
 
-  #string(at) { return stringAt(this.#engine, at); }
+  #string(at) { return stringAt(this.#engine, at, this.charset); }
+
+  // An address to fetch.  Its server knows the bytes that the page has, not our
+  // reading of them.
+  #addressAt(at) {
+    if (!at) return null;
+    const { HEAPU8 } = this.#engine;
+    return Array.from(HEAPU8.subarray(at, HEAPU8.indexOf(0, at)), c => c < 0x80
+      ? String.fromCharCode(c) : `%${c.toString(16).toUpperCase()}`).join("");
+  }
 
   #numbers(at, count) {
     return at ? [...this.#engine.HEAP32.subarray(at >> 2, (at >> 2) + count)] : null;
@@ -189,7 +321,7 @@ export class Page {
     const text = name => this.#string(this.#call(`request_${name}`));
     const body = this.#call("request_body");
     return {
-      address: text("address"),
+      address: this.#addressAt(this.#call("request_address")),
       target: text("target"),
       replaces: !!this.#call("request_replaces"),	// this page, in the history
       isForm: !!this.#call("request_is_form"),
@@ -240,54 +372,45 @@ export class Page {
   attach(i, name, bytes) {
     name = name.replace(/[^ -.0-~]/g, "_");
     this.#engine.FS.writeFile(`/files/${name}`, bytes);
-    this.#files.set(name, bytes);
+    this.#attached.set(name, bytes);
     this.type(i, name);
     this.chosen(i);
   }
 
   // What has been filled in, for another Page of the same document.
   filled() {
-    return { files: this.#files, controls: this.controls() };
+    const controls = this.controls();
+    return { files: this.#attached,
+      controls: [...controls, ...(this.#filling ?? []).slice(controls.length)] };
   }
 
+  // Controls that are still to come are filled in when they do.
   fill({ files, controls }) {
     for (const [name, bytes] of files) {
       this.#engine.FS.writeFile(`/files/${name}`, bytes);
-      this.#files.set(name, bytes);
+      this.#attached.set(name, bytes);
     }
-    const now = this.controls();
-    controls.forEach((was, i) => {
-      const is = now[i];
-      if (is?.type !== was.type || is.name !== was.name) return;	// the source was edited
+    this.#filling = controls;
+    this.#filled = 0;
+    this.#fillMore();
+  }
+
+  #filled = 0;
+  #fillMore() {
+    if (!this.#filling) return;
+    const now = this.controls(), from = this.#filled;
+    for (; this.#filled < Math.min(now.length, this.#filling.length); this.#filled++) {
+      const i = this.#filled, was = this.#filling[i], is = now[i];
+      if (is.type !== was.type || is.name !== was.name) continue;	// the source was edited
       if (is.text !== was.text && TEXT.has(is.type)) this.type(i, was.text);
       if (is.on !== was.on) this.toggle(i, was.on);
       if (is.options.length === was.options.length)
         was.options.forEach(({ on }, k) => { if (on !== is.options[k].on) this.choose(i, k, on); });
       if (was.first || was.left) this.scroll(i, was.first, was.left);
-    });
-    this.#call("filled");
+    }
+    if (this.#filled > from) this.#call("filled");
+    if (this.#filled === this.#filling.length || !this.loading) this.#filling = null;
   }
 }
 
 const TEXT = new Set(["text", "password", "file", "textarea"]);
-
-// The engine reads one byte per character: Latin-1 plus Windows' additions.
-const latin1 = new TextDecoder("windows-1252");
-const byteFor = new Map(Array.from({ length: 256 }, (_, i) =>
-  [latin1.decode(new Uint8Array([i])), i]));
-
-// What the engine makes of a text.
-export const throughEngine = text => latin1.decode(encode(text));
-
-export function encode(text) {
-  return Uint8Array.from(text, c => byteFor.get(c) ?? 0x3f);	// "?" for the rest
-}
-
-// Files are often UTF-8 now, which bytes that are not UTF-8 rarely imitate.
-export function decode(bytes) {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return latin1.decode(bytes);
-  }
-}

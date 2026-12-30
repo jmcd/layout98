@@ -1,6 +1,7 @@
 // usage: node tests/web.mjs build/wasm/web
 // Draws every page in tests/ with the WebAssembly build, through the same code
-// the web page uses, and compares the pixels with tests/*.png.
+// the web page uses, and compares the pixels with tests/*.png.  Then again with
+// linked files that come late and out of order: the page must end up the same.
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -35,14 +36,41 @@ function readPng(path) {
   return { width, height, pixels };
 }
 
-function compare(got, want) {
+// Animations go on once time is real, so where they are proves nothing then.
+const MOVING = { "pictures.html": [110, 0, 190, 50] };
+function compare(got, want, [left, top, right, bottom] = [0, 0, 0, 0]) {
   if (got.width !== want.width || got.height !== want.height)
     return `size is ${got.width}x${got.height}, not ${want.width}x${want.height}`;
   let count = 0, first;
   for (let i = 0; i < want.pixels.length; i += 4)
-    if ([0, 1, 2, 3].some(k => got.pixels[i + k] !== want.pixels[i + k])) { count++; first ??= i / 4; }
+    if ([0, 1, 2, 3].some(k => got.pixels[i + k] !== want.pixels[i + k])) {
+      const x = i / 4 % want.width, y = Math.floor(i / 4 / want.width);
+      if (x >= left && x < right && y >= top && y < bottom) continue;
+      count++;
+      first ??= i / 4;
+    }
   return count && `${count} pixels differ, first at ${first % want.width},${Math.floor(first / want.width)}`;
 }
+
+const reply = ({ address }) => {
+  try {
+    return { status: 200, type: "", bytes: readFileSync(decodeURIComponent(address.replace(/^file:|[?#].*/g, ""))) };
+  } catch {
+    return { status: 404, type: "", bytes: new Uint8Array(0) };
+  }
+};
+const atOnce = { ready: reply };
+// The later asked for, the sooner it comes.
+const late = () => {
+  let wait = 60;
+  return { ready: () => null, fetchNow: reply,
+    fetch: request => new Promise(done => setTimeout(done, wait = Math.max(0, wait - 3), reply(request))) };
+};
+const loaded = page => new Promise(done => {
+  const more = () => { page.timers(); if (!page.loading) done(page); };
+  page.onFiles = more;
+  more();
+});
 
 const pages = readdirSync("tests").filter(name => name.endsWith(".html"));
 if (!pages.length) throw new Error("no pages in tests/");
@@ -50,8 +78,13 @@ for (const name of pages) {
   const address = `file:tests/${name}`;		// as render has it: frames show theirs
   let wrong;
   try {
-    const got = await open(readFileSync(`tests/${name}`), { width: 640, height: 480, address, ask: (kind, text, usual) => usual });
-    wrong = compare(got, readPng(`tests/${name.replace(/html$/, "png")}`));
+    const want = readPng(`tests/${name.replace(/html$/, "png")}`);
+    for (const files of [atOnce, late()]) {
+      const page = await open(readFileSync(`tests/${name}`),
+        { width: 640, height: 480, address, files, ask: (kind, text, usual) => usual });
+      if (files === atOnce && page.loading) throw new Error("it still waits for files");
+      wrong ||= files === atOnce ? compare(page, want) : compare(await loaded(page), want, MOVING[name]);
+    }
   } catch (error) {
     wrong = error.message;
   }

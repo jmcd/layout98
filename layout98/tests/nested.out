@@ -1,3 +1,5 @@
+cannot load file:tests/tile.gif
+cannot load file:tests/cell.gif
 title "Nested colours"  window 640  document 525x240
 table     x=8    y=8    w=196  h=82  
 cell      x=13   y=13   w=50   h=72  

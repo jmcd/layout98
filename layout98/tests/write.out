@@ -1,8 +1,8 @@
 JavaScript Error: file:tests/write.html, line 19:
 nothing is not defined.
-cannot load file:tests/missing.js
 alert: never mind
-title "document.write"  window 640  document 443x334
+cannot load file:tests/missing.js
+title "document.write"  window 640  document 443x342
 bullet    x=30   y=13   w=9    h=9   
 text      x=48   y=8    w=39   h=19   16px "item 1"
 bullet    x=30   y=32   w=9    h=9   

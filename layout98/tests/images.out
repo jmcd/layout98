@@ -1,4 +1,8 @@
-title "Images"  window 640  document 360x174
+cannot load file:tests/a.gif
+cannot load file:tests/nosize.gif
+cannot load file:tests/b.gif
+cannot load file:tests/wide.gif
+title "Images"  window 640  document 360x182
 text      x=118  y=8    w=164  h=19   16px "Beside the floating image."
 text      x=118  y=27   w=78   h=19   16px "Second line."
 text      x=8    y=93   w=50   h=19   16px "Below. "

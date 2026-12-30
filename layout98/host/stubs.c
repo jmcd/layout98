@@ -102,8 +102,6 @@ STUB(NET_StreamClass *, NET_CreateMochaConverter, (FO_Present_Types format_out,
 STUB(int, NET_FindURLInCache, (URL_Struct *url, MWContext *cx))
 STUB_VOID(NET_FreeEntryInfoStruct, (NET_FileEntryInfo *entry_info))
 STUB(Bool, NET_IsSafeForNewContext, (URL_Struct *URL_s))
-STUB(Bool, NET_ParseMimeHeader, (FO_Present_Types outputFormat, MWContext *context,
-    URL_Struct *URL_s, char *name, char *value, XP_Bool is_http))
 STUB_VOID(NET_RegisterContentTypeConverter, (char *format_in, FO_Present_Types format_out,
     void *data_obj, NET_Converter *converter_func))
 STUB(Bool, NET_SetActiveEntryBusyStatus, (URL_Struct *nurl, Bool set_busy))

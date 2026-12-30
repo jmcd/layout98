@@ -1,0 +1,26 @@
+cannot load file:tests/files/missing.js
+title "Linked files"  window 640  document 550x472
+text      x=8    y=8    w=38   h=19   16px "From "
+text      x=46   y=8    w=38   h=19   16px italic "first.js"
+text      x=84   y=8    w=219  h=19   16px ", which goes on to write a second. "
+text      x=8    y=46   w=100  h=19   16px "From second.js."
+text      x=8    y=84   w=245  h=19   16px "Written after the second was asked for."
+text      x=253  y=84   w=4    h=19   16px " "
+table     x=8    y=122  w=267  h=40  
+cell      x=13   y=127  w=257  h=30  
+  text      x=13   y=127  w=257  h=30   26px bold "A style sheet did this"
+text      x=48   y=181  w=62   h=19   16px "And this. "
+text      x=48   y=219  w=165  h=19   16px "And a JavaScript one this."
+text      x=8    y=257  w=144  h=19   16px "first is first, second is 2"
+text      x=8    y=320  w=118  h=19   16px "An image written: "
+image     x=126  y=295  w=48   h=40  
+text      x=174  y=320  w=67   h=19   16px " and more."
+text      x=8    y=358  w=82   h=19   16px "It is 48 wide."
+text      x=90   y=358  w=4    h=19   16px " "
+form      x=8    y=396  w=258  h=41  
+layer 1 at 300,300:
+  cell      x=0    y=0    w=247  h=36  
+    text      x=0    y=17   w=113  h=19   16px "This paragraph is "
+    text      x=113  y=17   w=94   h=19   16px bold "in another file"
+    text      x=207  y=17   w=8    h=19   16px ": "
+    image     x=215  y=0    w=32   h=32  

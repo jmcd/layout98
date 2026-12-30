@@ -332,7 +332,7 @@ URL_Struct *SHIST_CreateURLStructFromHistoryEntry(MWContext *cx, History_entry *
 void FE_BackCommand(MWContext *cx) { host_go = -1; }
 void FE_ForwardCommand(MWContext *cx) { host_go = 1; }
 
-/* ---- text: one byte each, the first 256 characters of Unicode ---- */
+/* ---- text: one byte each, see host_unicode ---- */
 
 uint32 INTL_UnicodeToStrLen(INTL_Encoding_ID enc, INTL_Unicode *u, uint32 n) { return n + 1; }
 uint32 INTL_TextToUnicodeLen(INTL_Encoding_ID enc, unsigned char *s, uint32 n) { return n + 1; }
@@ -341,7 +341,7 @@ uint32 INTL_TextToUnicode(INTL_Encoding_ID enc, unsigned char *s, uint32 n, INTL
 {
     uint32 i;
 
-    for (i = 0; i < n && i < max; i++) u[i] = s[i];
+    for (i = 0; i < n && i < max; i++) u[i] = host_unicode[s[i]];
     if (i < max) u[i] = 0;
     return i;
 }

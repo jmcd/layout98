@@ -1,4 +1,5 @@
-title "Controls"  window 640  document 420x518
+cannot load file:tests/linked.gif
+title "Controls"  window 640  document 420x526
 text      x=8    y=17   w=65   h=19   16px "Password "
 form      x=73   y=8    w=98   h=41  
 text      x=171  y=17   w=32   h=19   16px " File "
@@ -61,4 +62,4 @@ text      x=120  y=488  w=4    h=19   16px " "
 text      x=124  y=479  w=30   h=30   26px "six"
 text      x=154  y=488  w=4    h=19   16px " "
 text      x=158  y=477  w=67   h=33   29px "seven"
-text      x=225  y=488  w=84   h=19   16px " "quotes" - * "
+text      x=225  y=488  w=85   h=19   16px " “quotes” – • "

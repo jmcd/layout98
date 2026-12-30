@@ -254,6 +254,11 @@ CSS_ConvertToJSCompatibleName(char *css_name, XP_Bool uppercase_it)
 }
 
 
+/* layout98: where the scanner goes when it cannot go on */
+#include <setjmp.h>
+jmp_buf css_give_up;
+extern void css_restart(FILE *file);
+
 PUBLIC
 void CSS_ConvertToJS(char * src, int32 src_count, char ** dst, int32 * dst_count)
 {
@@ -271,7 +276,9 @@ void CSS_ConvertToJS(char * src, int32 src_count, char ** dst, int32 * dst_count
     input_buffer_index = 0;
 
     css_tree_root = NULL;
-    if (css_parse() != 0)
+    /* layout98: a sheet that could not be read left its rest to the next one */
+    css_restart(NULL);
+    if (setjmp(css_give_up) || css_parse() != 0)
         return;
 
     sb = XP_NEW_ZAP(StyleBufferRec);

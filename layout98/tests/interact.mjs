@@ -1,14 +1,16 @@
 // usage: node tests/interact.mjs build/wasm/web
 // Uses pages as a person would, through web/engine.js: clicks links, fills in
-// forms and submits them, and sees what scripts make of it.  web/view.js, which connects this to a browser's own
-// events, is not covered.
+// forms and submits them, and sees what scripts make of it.  web/view.js, which
+// connects this to a browser's own events, is not covered.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const web = resolve(process.argv[2]);
-const { loadEngine, encode, decode } = await import(pathToFileURL(`${web}/engine.js`));
+const { loadEngine } = await import(pathToFileURL(`${web}/engine.js`));
+const { charset } = await import(pathToFileURL(`${web}/charset.js`));
+const encode = text => charset("windows-1252").encode(text), decode = bytes => charset("windows-1252").decode(bytes);
 const engine = await loadEngine(name => readFileSync(`${web}/${name}`));
 const SITE = "http://test/pages/";
 const size = { width: 640, height: 480 };

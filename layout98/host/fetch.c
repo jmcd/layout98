@@ -4,7 +4,7 @@
  * what came to a stream for its type, and then called back.  So does this, but
  * somebody else does the fetching: in a browser web/engine.js, which takes
  * requests from the list and calls fetch_arrived when it can, and in the
- * programs a timer, which reads files from disk.
+ * programs fetch_files, which reads them from disk.
  *
  * Nothing arrives before NET_GetURL has returned, as its callers rely on that.
  */
@@ -169,6 +169,16 @@ static void deliver(Fetch *f, int status, const char *type, const uint8 *bytes, 
 	url->content_type = strdup(!strcmp(type, TEXT_PLAIN) ? TEXT_PLAIN : TEXT_HTML);
 	stream = NET_StreamBuilder(f->format, url, f->cx);
 	break;
+      case FETCH_SCRIPT: {
+	jschar *text = malloc((size_t)(len + 1) * sizeof *text);
+	int32 i;
+
+	for (i = 0; text && i < len; i++) text[i] = host_unicode[(uint8)copy[i]];
+	free(copy);
+	ET_MochaStreamComplete(f->cx, text, text ? len : 0, url->content_type, TRUE);
+	f->done(url, MK_DATA_LOADED, f->cx);
+	return;
+      }
       default:			/* what mkmocha.c did, which takes the copy */
 	ET_MochaStreamComplete(f->cx, copy, len, url->content_type, FALSE);
 	f->done(url, MK_DATA_LOADED, f->cx);
@@ -209,15 +219,15 @@ static void from_loop(void *id)
 }
 
 #ifndef __EMSCRIPTEN__
-static void from_disk(void *id)
+static int from_disk(int id)
 {
     Fetch *f;
     FILE *file = NULL;
     char *bytes = NULL, *path;
     long len = 0;
 
-    for (f = fetches; f && f->id != (int)(size_t)id; f = f->next) ;
-    if (!f) return;
+    for (f = fetches; f && f->id != id; f = f->next) ;
+    if (!f) return 0;
     path = f->url->address;
     if (!strncmp(path, "file:", 5)) {
 	path += strncmp(path, "file://", 7) ? 5 : 7;
@@ -233,6 +243,22 @@ static void from_disk(void *id)
     if (!bytes) fprintf(stderr, "cannot load %s\n", f->url->address);
     fetch_arrived(f->id, bytes ? 200 : 0, "", (uint8 *)bytes, bytes ? len : 0);
     free(bytes);
+    return 1;
+}
+
+/* Hand over what has been asked for so far.  0 if there was nothing. */
+int fetch_files(void)
+{
+    Fetch *f;
+    int last = 0, did = 0;
+
+    for (f = fetches; f; f = f->next) if (!f->asked) last = f->id;
+    for (;;) {
+	for (f = fetches; f && (f->asked || f->id > last); f = f->next) ;
+	if (!f) return did;
+	f->asked = did = 1;
+	from_disk(f->id);
+    }
 }
 #endif
 
@@ -257,9 +283,6 @@ int NET_GetURL(URL_Struct *url, FO_Present_Types format, MWContext *cx, Net_GetU
     else if ((type != HTTP_TYPE_URL && type != SECURE_HTTP_TYPE_URL && type != FILE_TYPE_URL) ||
 	     (f->kind != FETCH_IMAGE && what != FO_PRESENT && what != FO_PRESENT_INLINE))
 	how = refused;		/* JAR archives, for one */
-#ifndef __EMSCRIPTEN__
-    else how = from_disk;
-#endif
     if (how) {
 	f->asked = 1;
 	FE_SetTimeout(how, (void *)(size_t)f->id, 0);
@@ -278,7 +301,7 @@ EM_JS(int, fetch_now, (int id), {
     return Module["fetchNow"] ? Module["fetchNow"](id) : 0;
 });
 #else
-static int fetch_now(int id) { return 0; }
+static int fetch_now(int id) { return from_disk(id); }
 #endif
 
 /*

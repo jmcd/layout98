@@ -26,8 +26,9 @@ const char *host_type_name(int type)
 
 /*
  * Layout stops at a script until it has run, and at an image with no WIDTH and
- * HEIGHT until it hears the size, which arrives by timer.  Going on can run into
- * the next, hence the loop; a script can also ask for a timer from a timer.
+ * HEIGHT until it hears the size, which comes by timer.  Going on
+ * can run into the next, hence the loop; a script can also ask for a timer from a
+ * timer.  In a browser this returns when all that is left has to be fetched.
  */
 void host_settle(MWContext *cx)
 {
@@ -41,7 +42,7 @@ static void check_stuck(MWContext *cx)
 {
     lo_TopState *top = lo_FetchTopState(cx->doc_id);
 
-    if (top && top->layout_blocking_element)
+    if (top && top->layout_blocking_element && !fetches)
 	fprintf(stderr, "layout is stuck waiting on a %s\n",
 		host_type_name(top->layout_blocking_element->type));
 }
@@ -85,6 +86,9 @@ MWContext *host_load_html(const char *address, const char *html, size_t len)
     }
     stream->complete(stream);
     host_settle(cx);
+#ifndef __EMSCRIPTEN__
+    while (fetch_files()) host_settle(cx);	/* web/engine.js does this in a browser */
+#endif
     check_stuck(cx);
 
     top = lo_FetchTopState(cx->doc_id);

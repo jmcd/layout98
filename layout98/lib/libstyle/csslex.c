@@ -130,7 +130,9 @@
 #define YY_END_OF_BUFFER_CHAR 0
 
 /* Size of default input buffer. */
-#define YY_BUF_SIZE 16384
+/* layout98: a comment or address longer than this ended the program; now it only
+   ends the style sheet, see css_give_up.  It was 16384. */
+#define YY_BUF_SIZE 262144
 
 typedef struct yy_buffer_state *YY_BUFFER_STATE;
 
@@ -3900,6 +3902,8 @@ static int yy_top_state()
 #define YY_EXIT_FAILURE 2
 #endif
 
+#include <setjmp.h>
+extern jmp_buf css_give_up;		/* csstojs.c */
 #ifdef YY_USE_PROTOS
 static void yy_fatal_error( yyconst char msg[] )
 #else
@@ -3907,8 +3911,7 @@ static void yy_fatal_error( msg )
 char msg[];
 #endif
 	{
-	(void) fprintf( stderr, "%s\n", msg );
-	exit( YY_EXIT_FAILURE );
+	longjmp( css_give_up, 1 );	/* layout98: was exit */
 	}
 
 

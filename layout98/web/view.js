@@ -8,7 +8,6 @@
 //
 // Any action can run scripts, which can change anything, so every action ends by
 // bringing all of this into line with the page again.
-import { throughEngine } from "./engine.js";
 
 const RING = 2, WELL = 4, MARGIN = 5;		// RING, RING + SHADOW, TEXT_MARGIN in host/form.c
 const LABEL = 2, BAR = 15, ARROW = 14, SLIDER = 6;
@@ -43,6 +42,7 @@ export class View {
     const focused = this.#inputs.findIndex(input => input.main === document.activeElement);
     clearTimeout(this.#timer);
     this.page = page;
+    page.onFiles = () => { if (page === this.page) this.start(); };
     this.#waiting = [];
     this.#link = null;
     this.#canvas.style.cursor = "";
@@ -51,7 +51,8 @@ export class View {
     return focused;
   }
 
-  // Do what scripts asked for while the page was opening, and start its timers.
+  // Do what scripts asked for while the page was opening, take in files that have come
+  // since, and start its timers.
   start() { this.#do(() => {}); }
 
   focus(i) { this.#inputs[i]?.main.focus({ preventScroll: true }); }
@@ -155,7 +156,7 @@ export class View {
 
     // Before the control itself, which then ignores a key that a script refused.
     const key = (event, ...ways) => {
-      const which = event.key.length === 1 ? throughEngine(event.key).charCodeAt(0) : KEYS[event.key];
+      const which = event.key.length === 1 ? this.page?.charset.through(event.key).charCodeAt(0) : KEYS[event.key];
       if (!which || event.isComposing) return;
       const modifiers = event.altKey | event.ctrlKey << 1 | event.shiftKey << 2 | event.metaKey << 3;
       const i = this.#inputs.findIndex(({ box }) => box.contains(event.target));
@@ -298,7 +299,7 @@ export class View {
     // does not have: they may be the start of one that it has.
     input.update = now => {
       const text = now.text.replace(/\r\n?/g, "\n");
-      if (main.value !== text && (!input.focused || throughEngine(main.value) !== text)) main.value = text;
+      if (main.value !== text && (!input.focused || this.page.charset.through(main.value) !== text)) main.value = text;
     };
     main.addEventListener("input", () => {
       const { value } = main;

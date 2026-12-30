@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "font.h"
+#include "xp.h"
+#include "layout.h"
+#include "host.h"
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
@@ -74,18 +77,6 @@ static Font *font_at(int face, int px)
     return fonts = f;
 }
 
-/* Pages of the time used Windows' characters in the gap Latin-1 leaves. */
-static int unicode(unsigned char c)
-{
-    static const unsigned short cp1252[32] = {
-	0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
-	0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
-	0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
-	0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178
-    };
-    return c >= 0x80 && c < 0xA0 ? cp1252[c - 0x80] : c;
-}
-
 static Glyph *glyph(Font *f, unsigned char c)
 {
     stbtt_fontinfo *info = load(f->face);
@@ -95,8 +86,8 @@ static Glyph *glyph(Font *f, unsigned char c)
     if (g) return g;
     if (!(g = calloc(1, sizeof *g))) { fprintf(stderr, "out of memory\n"); exit(1); }
     f->glyph[c] = g;
-    u = unicode(c);
-    if (u < ' ' || u == 0x7F) return g;		/* control characters take no room */
+    u = host_unicode[c];
+    if (u < ' ' || (u >= 0x7F && u < 0xA0)) return g;		/* control characters take no room */
     id = stbtt_FindGlyphIndex(info, u);
     stbtt_GetGlyphHMetrics(info, id, &advance, &lsb);
     g->advance = (int)floor(advance * f->scale + 0.5);	/* whole pixels, like X fonts */

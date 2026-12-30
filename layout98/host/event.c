@@ -12,6 +12,8 @@
  * script said when script_run is next called, and by then the document may be
  * another: the status is then EVENT_PANIC and the element is gone.
  */
+#include <ctype.h>
+#include <stdlib.h>
 #include <string.h>
 #include "xp.h"
 #include "net.h"
@@ -58,10 +60,51 @@ int FE_GetURL(MWContext *cx, URL_Struct *url)
     return 0;
 }
 
+/* ---- <META HTTP-EQUIV=Refresh CONTENT="seconds; URL=address"> ---- */
+
+static MWContext *refresh_page;
+
+static void refresh(void *data)
+{
+    URL_Struct *url = NET_CreateURLStruct(data, NET_NORMAL_RELOAD);
+
+    free(data);
+    FE_GetURL(refresh_page, url);
+    if (host_request == url) host_request_replaces = 1;	/* or Back would lead here again */
+}
+
+/* Only from <META>: HTTP's own headers do not come this far. */
+Bool NET_ParseMimeHeader(FO_Present_Types format, MWContext *cx, URL_Struct *url, char *name,
+    char *value, XP_Bool is_http)
+{
+    lo_TopState *top = lo_FetchTopState(cx->doc_id);
+    char *to, *address;
+    int seconds;
+
+    if (strcasecomp(name, "refresh:")) return FALSE;
+    seconds = atoi(value);
+    if (seconds < 0) seconds = 0;
+    if (seconds > 86400) seconds = 86400;
+    to = value + strcspn(value, ";,");
+    if (*to) to++;
+    while (isspace((unsigned char)*to)) to++;
+    if (!strncasecomp(to, "url", 3)) {
+	to += 3;
+	while (isspace((unsigned char)*to) || *to == '=') to++;
+    }
+    if (*to == '"' || *to == '\'') { to++; to[strcspn(to, "\"'")] = 0; }
+    address = *to ? NET_MakeAbsoluteURL(top ? top->base_url : NULL, to) : NULL;
+    if (!address) address = strdup(cx->hist.cur_doc_ptr->address);
+    if (NET_URL_Type(address) == MOCHA_TYPE_URL) { free(address); return FALSE; }
+    refresh_page = cx;
+    FE_SetTimeout(refresh, address, seconds * 1000);
+    return TRUE;
+}
+
 /*
  * The link at a point of an element: its anchor, or NULL.  Netscape loaded an
- * image that was still an icon when its icon was clicked; as images cannot be
- * loaded here, the icon follows its link too.
+ * image that was still an icon when its icon was clicked; here the icon follows
+ * its link too.
  */
 static LO_AnchorData *anchor_of(MWContext *cx, LO_Element *e, int32 x, int32 y)
 {

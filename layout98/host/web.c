@@ -52,9 +52,55 @@ int web_open(const char *address, const char *html, int len, int width, int heig
     if (!page || !host_draw(page)) return 0;
     drawn_doc = page->doc_id;
     list_controls();
-    host_go_live();
     return 1;
 }
+
+/*
+ * What time it is.  Until this call only timers due at once run, so files that
+ * are there already can be handed over first and always give the same page.
+ */
+void web_go_live(void) { host_go_live(); }
+
+/* The character that each byte stands for: 256 of them.  Call it before web_open. */
+void web_charset(const unsigned short *unicode) { memcpy(host_unicode, unicode, sizeof host_unicode); }
+
+/* ---- files that the page is made of ---- */
+
+static Fetch *wanted_file;
+
+/*
+ * The number of a file to fetch, or 0 if there are no more to ask for.  Until the
+ * next call the functions after this describe it.  Answer with web_arrived.
+ */
+int web_fetch(void)
+{
+    for (wanted_file = fetches; wanted_file; wanted_file = wanted_file->next)
+	if (!wanted_file->asked) {
+	    wanted_file->asked = 1;
+	    return wanted_file->id;
+	}
+    return 0;
+}
+const char *web_fetch_address(void) { return wanted_file->url->address; }
+const char *web_fetch_referer(void) { return wanted_file->url->referer ? wanted_file->url->referer : ""; }
+int web_fetch_kind(void) { return wanted_file->kind; }		/* FETCH_... */
+
+/* How many files the page still waits for. */
+int web_loading(void)
+{
+    int n = 0;
+    Fetch *f;
+
+    for (f = fetches; f; f = f->next) n++;
+    return n;
+}
+
+/*
+ * status is HTTP's, or 0 if there was no answer.  Call web_timers after one or
+ * more of these, to see what the page makes of them.
+ */
+void web_arrived(int id, int status, const char *type, const uint8 *bytes, int len)
+{ fetch_arrived(id, status, type, bytes, len); }
 
 /* Run the timers that are due.  Returns how long until the next, in ms, or -1. */
 int web_timers(void)

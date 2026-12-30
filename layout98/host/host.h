@@ -16,6 +16,9 @@ extern int host_next_timer(void);
 typedef struct Frame { struct Frame *next; MWContext *cx; int x, y, w, h; char *url; } Frame;
 extern Frame *host_frames;
 
+/* services.c */
+extern unsigned short host_unicode[256];	/* what each byte of the page stands for */
+
 /* page.c */
 #define MAX_SIDE 0x7FFF		/* the compositor's largest coordinate */
 /* Both give NULL, with a message, on failure. */
@@ -44,6 +47,7 @@ typedef struct Fetch {
 } Fetch;
 extern Fetch *fetches;		/* those that have not arrived, oldest first */
 extern int fetch_wait(MWContext *cx);
+extern int fetch_files(void);	/* in the programs: from disk */
 /* What came: status is HTTP's, or 0 if there was no answer.  0 if nobody waits for it. */
 extern int fetch_arrived(int id, int status, const char *type, const uint8 *bytes, int32 len);
 

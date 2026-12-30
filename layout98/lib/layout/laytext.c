@@ -52,7 +52,8 @@
 #ifdef XP_MAC
 #define NON_BREAKING_SPACE	0x07
 #else
-#define NON_BREAKING_SPACE	160
+/* layout98: it is elsewhere in some character sets */
+#define NON_BREAKING_SPACE	(*(unsigned char *)INTL_NonBreakingSpace(0))
 #endif
 
 #ifdef PROFILE

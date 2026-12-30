@@ -65,7 +65,33 @@ NET_cinfo *NET_cinfo_find_type(char *uri)
 /* -1: never visited. */
 int GH_CheckGlobalHistory(char *url) { return -1; }
 
-/* ---- characters: one byte each ---- */
+/*
+ * ---- characters: one byte each ----
+ * What each byte stands for: Windows' version of Latin-1, which pages that said
+ * Latin-1 used, unless web_charset says otherwise.  A page in a character set of
+ * more than one byte must be converted before it gets here.
+ */
+#define ROW(n) n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7
+unsigned short host_unicode[256] = {
+    ROW(0x00), ROW(0x08), ROW(0x10), ROW(0x18), ROW(0x20), ROW(0x28), ROW(0x30), ROW(0x38),
+    ROW(0x40), ROW(0x48), ROW(0x50), ROW(0x58), ROW(0x60), ROW(0x68), ROW(0x70), ROW(0x78),
+    0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
+    0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
+    ROW(0xA0), ROW(0xA8), ROW(0xB0), ROW(0xB8), ROW(0xC0), ROW(0xC8), ROW(0xD0), ROW(0xD8),
+    ROW(0xE0), ROW(0xE8), ROW(0xF0), ROW(0xF8)
+};
+
+static int byte_for(INTL_Unicode u)
+{
+    int c;
+
+    if (u < 0x80 && host_unicode[u] == u) return u;
+    for (c = 0; c < 256; c++) if (host_unicode[c] == u) return c;
+    return u == 0xA0 ? ' ' : '?';
+}
+
 int INTL_CharLen(int cs, unsigned char *s) { return *s ? 1 : 0; }
 char *INTL_NextChar(int cs, char *s) { return s + 1; }
 int INTL_NextCharIdx(int16 cs, unsigned char *s, int pos) { return pos + 1; }
@@ -77,7 +103,12 @@ int INTL_IsLeadByte(int cs, unsigned char c) { return 0; }
 int INTL_ColumnWidth(int cs, unsigned char *s) { return 1; }
 int INTL_CharClass(int cs, unsigned char *s) { return 0; }
 int INTL_KinsokuClass(int16 cs, unsigned char *s) { return 0; }
-const char *INTL_NonBreakingSpace(uint16 cs) { return "\240"; }
+const char *INTL_NonBreakingSpace(uint16 cs) 
+{
+    static char s[2];
+    s[0] = byte_for(0xA0);
+    return s;
+}
 XP_Bool INTL_MatchOneChar(int16 cs, unsigned char *a, unsigned char *b, int *len)
 { *len = 1; return *a == *b; }
 XP_Bool INTL_MatchOneCaseChar(int16 cs, unsigned char *a, unsigned char *b, int *len)
@@ -86,14 +117,15 @@ int16 INTL_DefaultDocCharSetID(iDocumentContext cx) { return CS_LATIN1; }
 int16 INTL_DefaultTextAttributeCharSetID(iDocumentContext cx) { return CS_LATIN1; }
 INTL_CharSetInfo LO_GetDocumentCharacterSetInfo(iDocumentContext cx)
 { return ((MWContext *)cx)->INTL_CSIInfo; }
-int16 INTL_GetCSIWinCSID(INTL_CharSetInfo c) { return CS_LATIN1; }
+/* One byte per character, and not Latin-1, which scripts would get unconverted. */
+int16 INTL_GetCSIWinCSID(INTL_CharSetInfo c) { return CS_CP_1250; }
 int16 INTL_GetCSIDocCSID(INTL_CharSetInfo c) { return CS_LATIN1; }
 
 void INTL_UnicodeToStr(INTL_Encoding_ID enc, INTL_Unicode *u, uint32 n,
     unsigned char *out, uint32 size)
 {
     if (!size) return;
-    while (n-- && --size) { *out++ = *u < 256 ? *u : '?'; u++; }
+    while (n-- && --size) { *out++ = byte_for(*u++); }
     *out = 0;
 }
 

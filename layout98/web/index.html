@@ -11,11 +11,13 @@
          font: 14px/1.4 system-ui, sans-serif; background: #c0c0c0; color: #000; }
   header { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 8px 12px; }
   h1 { font-size: 16px; margin: 0 8px 0 0; }
-  #address { flex: 1; min-width: 120px; padding: 3px 8px; border: 1px solid #555; background: #fff;
-             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #go { flex: 1; min-width: 240px; display: flex; gap: 8px; align-items: center; }
+  #address { flex: 1; min-width: 100px; padding: 3px 8px; border: 1px solid #555; background: #fff;
+             color: #000; font: inherit; }
   main { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 12px; }
   #source { width: 34%; min-width: 160px; max-width: 80%; resize: horizontal; padding: 8px;
             border: 1px solid #555; font: 13px/1.45 ui-monospace, monospace; background: #fff; color: #000; }
+  #source[hidden] { display: none; }
   #window { flex: 1; min-width: 0; overflow: auto scroll;
             border: 1px solid #555; background: #fff; }
   footer { display: flex; gap: 16px; padding: 4px 12px 6px; min-height: 30px; }
@@ -33,17 +35,34 @@
   <button id="back" disabled>Back</button>
   <button id="forward" disabled>Forward</button>
   <button id="home">Home</button>
-  <span id="address" role="status" aria-label="Address"></span>
+  <button id="reload">Reload</button>
+  <form id="go">
+    <input id="address" aria-label="Address" spellcheck="false" autocapitalize="off"
+      placeholder="An address, such as home.netscape.com">
+    <button>Go</button>
+    <label>as of <select id="when">
+      <option value="">today
+      <option value="19961201">1996
+      <option value="19970701">1997
+      <option value="19980401">1998
+      <option value="19990401">1999
+      <option value="20000401">2000
+      <option value="20010401">2001
+    </select></label>
+  </form>
+  <label><input type="checkbox" id="show"> HTML</label>
   <label>Open a file: <input type="file" id="file" accept=".html,.htm,.txt,text/html"></label>
 </header>
 <pre id="error" role="alert" hidden></pre>
 <main>
-  <textarea id="source" aria-label="HTML source" spellcheck="false"></textarea>
+  <textarea id="source" hidden aria-label="HTML source" spellcheck="false"></textarea>
   <div id="window" tabindex="0" aria-label="The drawn page"></div>
 </main>
 <footer><span id="link"></span><span id="status" role="status">Loading…</span></footer>
 <script type="module">
-  import { loadEngine, encode, decode } from "./engine.js";
+  import { loadEngine } from "./engine.js";
+  import { charset, read } from "./charset.js";
+  import { Files } from "./loader.js";
   import { View } from "./view.js";
 
   const $ = id => document.getElementById(id);
@@ -53,8 +72,9 @@
 
   // ---- history ----
   // A place is { doc, address, x, y }.  Places on one document, such as those
-  // reached by #anchors, share the doc: { html, filled }, where filled is what
-  // was put into its form controls when it was last on show.
+  // reached by #anchors, share the doc: { html, charset, files, filled }.  charset is
+  // what to give html to the engine in, files where its images and so on come from,
+  // and filled what was put into its form controls when it was last on show.
   // The browser's own history holds only a number, so its Back button works too.
   let places = [], at = -1;
 
@@ -78,7 +98,7 @@
 
   addEventListener("popstate", ({ state }) => {
     leave();
-    loading++;		// whatever is on its way is no longer wanted
+    stop();		// whatever is on its way is no longer wanted
     if (!places[state]) return visitHome();	// from before the page was reloaded
     at = state;
     arrive(places[at]);
@@ -87,16 +107,29 @@
   async function arrive(place) {
     $("back").disabled = at <= 0;
     $("forward").disabled = at >= places.length - 1;
-    $("address").textContent = place.address;
+    $("address").value = place.address;
+    chooseDate(place.doc.files.asOf);
     showError(null);
     if (place.doc !== shown && !await draw(place.doc, place.address)) return;
     if (place !== places[at]) return;		// already somewhere else
-    if (place.y === undefined) Object.assign(place, { x: 0, y: 0 }, anchor(place.address));
-    pane.scrollTo(place.x, place.y);
+    aim = place.y === undefined
+      ? () => place.address.includes("#") && view.page.locate(place.address) || { x: 0, y: 0 }
+      : () => place;
+    settle();
     view.start();
   }
 
-  const anchor = address => address.includes("#") ? view.page?.locate(address) : null;
+  // Where the page should be scrolled to.  While its files are coming it grows and
+  // things move about, so this holds until they are here or someone scrolls it.
+  let aim = null;
+  function settle() {
+    if (!aim || !view.page) return;
+    const { x, y } = aim();
+    pane.scrollTo(x, y);
+    if (!view.page.loading) aim = null;
+  }
+  for (const type of ["wheel", "touchmove", "pointerdown", "keydown"])
+    pane.addEventListener(type, () => { aim = null; }, { capture: true, passive: true });
 
   // ---- drawing ----
   let shown, drawnWidth = 0, latest = 0, timer, took;
@@ -104,7 +137,9 @@
   // After anything happens to the page, which may have run scripts.
   function update(page, link) {
     document.title = page.title ? `${page.title} – layout98` : "layout98";
-    $("status").textContent = `${page.width} × ${page.height}, ${took} ms`;
+    settle();
+    if (!coming) $("status").textContent = page.loading ? `${page.loading} more to load`
+      : `${page.width} × ${page.height}, ${took} ms`;
     $("link").textContent = page.status || (link === "" ? "Submit form" : "");
     const said = page.messages.splice(0).join("\n");
     if (!said) return;
@@ -122,7 +157,8 @@
     const start = performance.now();
     try {
       showError(null);
-      const page = await openPage(encode(doc.html || " "), { width, height, address });
+      const { files, charset } = doc;
+      const page = await openPage(charset.encode(doc.html || " "), { width, height, address, files, charset });
       if (mine !== latest) return false;
       const again = shown === doc && view.page;
       const filled = again ? view.page.filled() : doc.filled;
@@ -156,7 +192,11 @@
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const place = places[at];
-      if (place && await draw(place.doc, place.address)) view.start();
+      if (!place) return;
+      const { scrollLeft: x, scrollTop: y } = pane;
+      if (!await draw(place.doc, place.address)) return;
+      aim ??= () => ({ x, y });
+      view.start();
     }, 150);
   };
   source.addEventListener("input", () => {
@@ -174,42 +214,113 @@
     onError: failed,
   });
 
+  // From a link, form or script: a Page.request().
   function follow(request) {
     const { address } = request, from = places[at];
-    if (request.isForm) return visit({ doc: { html: describe(request) }, address });
-    if (address.includes("#") && view.page.locate(address))
+    if (!request.isForm && address.includes("#") && view.page.locate(address))
       return visit({ doc: from.doc, address }, request.replaces);
-    return load(address, request.replaces);
+    return load({ ...request, referer: from.address });
   }
 
-  let loading = 0;
-  async function load(address, replaces) {
-    const mine = ++loading;
-    try {
-      if (!URL.canParse(address) || new URL(address).origin !== location.origin)
-        throw new Error(`${address}\nThis page is not on this server, and pages from the Web cannot be loaded yet.`);
-      const reply = await fetch(address);
-      if (!reply.ok) throw new Error(`${address}\n${reply.status} ${reply.statusText}`);
-      const html = decode(new Uint8Array(await reply.arrayBuffer()));
-      if (mine === loading) await visit({ doc: { html }, address }, replaces);
-    } catch (error) {
-      if (mine === loading) showError(error);
+  const archives = new Map();		// date -> Files
+  const filesOf = asOf => {
+    if (!archives.has(asOf)) archives.set(asOf, new Files(asOf));
+    return archives.get(asOf);
+  };
+
+  let coming = null;			// the page being fetched, if any: an AbortController
+  function stop() {
+    coming?.abort();
+    coming = null;
+  }
+
+  // asOf is the date to load it from: that of the page on show if not given.
+  async function load({ address, replaces, asOf = places[at]?.doc.files.asOf ?? "", ...request }) {
+    // An address of the Web Archive is a date and an address.
+    const old = address.match(/^https?:\/\/web\.archive\.org\/web\/(\d{4,14})[a-z_]*\/(.+)/s);
+    if (old) {
+      [, asOf, address] = old;
+      if (!/^https?:\/\//.test(address)) address = `http://${address.replace(/^https?:\/*/, "")}`;
     }
+    if (URL.canParse(address) && new URL(address).origin === location.origin) asOf = "";
+    stop();
+    const mine = coming = new AbortController(), files = filesOf(asOf);
+    $("status").textContent = `Loading ${address}…`;
+    try {
+      const reply = await files.send({ address, ...request }, mine.signal);
+      if (mine !== coming) return;
+      if (reply.problem) throw new Error(reply.problem);
+      const doc = reply.status === 204 ? null : makeDocument(reply, files);
+      const hash = address.match(/#.*/s)?.[0] ?? "";
+      coming = null;
+      if (doc) await visit({ doc, address: reply.address + hash }, replaces);
+    } catch (error) {
+      if (mine !== coming) return;
+      coming = null;
+      failed(error);
+    }
+    if (!coming && view.page) view.start();	// for the status line
   }
-  const visitHome = () => load(HOME);
 
-  // There is nothing to send a form to, so show what would be sent.
-  function describe({ method, address, headers, body }) {
-    const text = decode(body), escape = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    return `<TITLE>Submitted form</TITLE>
-<BODY BGCOLOR="#FFFFFF">
-<H2>The form would send this</H2>
-<P>Nothing was sent: there is no server for it yet. Use Back to return to the form.
-<HR>
-<PRE>${escape(`${method} ${address}\n${headers}${text && `\n${text}`}`.replaceAll("\r\n", "\n"))}</PRE>
-<HR>`;
+  // What to show for a reply that is a whole page.
+  function makeDocument(reply, files) {
+    const { address, status, bytes } = reply;
+    const type = reply.type.replace(/;.*/s, "").trim().toLowerCase();
+    if (!bytes.length)
+      throw new Error(`${address}\nThe server sent nothing${status === 200 ? "" : `, but the error ${status}`}.`);
+    if (/^image\/(gif|p?jpeg|jpg|(x-)?png|x-xbitmap|x-xbm)$/.test(type)) {
+      files.keep(address, reply);
+      return { files, charset: charset("windows-1252"),
+        html: `<TITLE>${address.replace(/.*\//s, "").replace(/[<&]/g, "")}</TITLE><IMG SRC="${address.replaceAll('"', "%22")}">` };
+    }
+    const { text, charset: inside } = read(bytes, reply.type);
+    const html = /^(text\/html|application\/xhtml\+xml)$/.test(type)
+      || !type.startsWith("text/") && /^\s*<(!|html|head|title|body)/i.test(text.slice(0, 1000));
+    if (!html && !/^text\/|^$|^application\/(x-)?javascript$/.test(type))
+      throw new Error(`${address}\nThis is a file of type ${type}, which cannot be shown here.`);
+    return { files, charset: inside, html: html ? text : `<PLAINTEXT>${text}` };
   }
 
+  const visitHome = () => load({ address: HOME, asOf: "" });
+
+  // What someone typed.
+  function goTo(typed) {
+    let address = typed.trim(), asOf = $("when").value;
+    if (!address) return;
+    if (!/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(address)) address = `http://${address}`;
+    if (URL.canParse(address)) address = new URL(address).href;
+    load({ address, asOf });
+  }
+
+  function chooseDate(asOf) {
+    const when = $("when");
+    if (![...when.options].some(({ value }) => value === asOf))
+      when.add(new Option(`${asOf.slice(0, 4)}-${asOf.slice(4, 6) || "01"}-${asOf.slice(6, 8) || "01"}`, asOf));
+    when.value = asOf;
+  }
+
+  async function reload() {
+    const place = places[at];
+    if (!place) return visitHome();
+    place.doc.files.forget();
+    if (place.address.startsWith("file:")) {
+      await draw(place.doc, place.address);
+      return view.start();
+    }
+    const { address, doc: { files: { asOf } } } = place;
+    load({ address, asOf, replaces: true });
+  }
+
+  $("go").addEventListener("submit", event => {
+    event.preventDefault();
+    goTo($("address").value);
+  });
+  $("when").addEventListener("change", () => {
+    const { address = "" } = places[at] ?? {};
+    if (/^https?:/.test($("address").value) && !address.startsWith(location.origin)) goTo($("address").value);
+  });
+  $("reload").addEventListener("click", reload);
+  $("show").addEventListener("change", () => { source.hidden = !$("show").checked; });
   $("back").addEventListener("click", () => history.back());
   $("forward").addEventListener("click", () => history.forward());
   $("home").addEventListener("click", visitHome);
@@ -217,9 +328,9 @@
   $("file").addEventListener("change", async event => {
     const [file] = event.target.files;
     if (!file) return;
-    const html = decode(new Uint8Array(await file.arrayBuffer()));
-    loading++;
-    visit({ doc: { html }, address: `file:///${encodeURIComponent(file.name)}` });
+    const { text, charset } = read(new Uint8Array(await file.arrayBuffer()));
+    stop();
+    visit({ doc: { html: text, charset, files: filesOf("") }, address: `file:///${encodeURIComponent(file.name)}` });
   });
 
   try {

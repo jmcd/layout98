@@ -1,0 +1,66 @@
+cannot load file:tests/files/missing.gif
+title "Pictures"  window 640  document 500x395
+text      x=8    y=33   w=34   h=19   16px "GIF: "
+image     x=42   y=16   w=32   h=32  
+text      x=74   y=33   w=4    h=19   16px " "
+image     x=78   y=16   w=32   h=32  
+text      x=110  y=33   w=4    h=19   16px " "
+image     x=114  y=16   w=32   h=32  
+text      x=146  y=33   w=4    h=19   16px " "
+image     x=150  y=16   w=32   h=32  
+text      x=182  y=33   w=49   h=19   16px " JPEG: "
+image     x=231  y=8    w=48   h=40  
+text      x=279  y=33   w=4    h=19   16px " "
+image     x=283  y=8    w=48   h=40  
+text      x=331  y=33   w=4    h=19   16px " "
+image     x=335  y=8    w=48   h=40  
+text      x=383  y=33   w=49   h=19   16px " XBM: "
+image     x=432  y=24   w=24   h=24  
+text      x=456  y=33   w=4    h=19   16px " "
+text      x=8    y=96   w=41   h=19   16px "PNG: "
+image     x=49   y=71   w=48   h=40  
+text      x=97   y=96   w=4    h=19   16px " "
+image     x=101  y=71   w=48   h=40  
+text      x=149  y=96   w=4    h=19   16px " "
+image     x=153  y=71   w=48   h=40  
+text      x=201  y=96   w=4    h=19   16px " "
+image     x=205  y=71   w=48   h=40  
+text      x=253  y=96   w=4    h=19   16px " "
+image     x=257  y=79   w=32   h=32  
+text      x=289  y=96   w=4    h=19   16px " "
+image     x=293  y=71   w=48   h=40  
+text      x=341  y=96   w=4    h=19   16px " "
+image     x=345  y=71   w=48   h=40  
+text      x=393  y=96   w=4    h=19   16px " "
+text      x=8    y=179  w=50   h=19   16px "Scaled: "
+image     x=58   y=174  w=60   h=20  
+text      x=118  y=179  w=4    h=19   16px " "
+image     x=122  y=177  w=20   h=17  
+text      x=142  y=179  w=4    h=19   16px " "
+image     x=146  y=134  w=90   h=60  
+text      x=236  y=179  w=4    h=19   16px " "
+image     x=240  y=168  w=20   h=20  
+text      x=266  y=179  w=4    h=19   16px " "
+image     x=270  y=176  w=32   h=32  
+text      x=306  y=179  w=4    h=19   16px " "
+text      x=8    y=256  w=34   h=19   16px "Bad: "
+image     x=42   y=231  w=89   h=40  
+text      x=131  y=256  w=4    h=19   16px " "
+image     x=135  y=231  w=92   h=40  
+text      x=227  y=256  w=4    h=19   16px " "
+image     x=231  y=231  w=93   h=40  
+text      x=324  y=256  w=4    h=19   16px " "
+image     x=328  y=250  w=20   h=21  
+text      x=348  y=256  w=4    h=19   16px " "
+image     x=352  y=250  w=20   h=21  
+text      x=372  y=256  w=4    h=19   16px " "
+table     x=8    y=294  w=148  h=58  
+cell      x=11   y=297  w=104  h=52  
+  text      x=13   y=313  w=50   h=19   16px "In a cell"
+cell      x=117  y=297  w=36   h=52  
+  image     x=119  y=307  w=32   h=32  
+text      x=8    y=352  w=178  h=19   16px "26 images, the first 32 wide."
+text      x=186  y=352  w=4    h=19   16px " "
+layer 1 at 400,230:
+  cell      x=0    y=0    w=37   h=19  
+    text      x=0    y=0    w=37   h=19   16px "Layer"

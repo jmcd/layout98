@@ -83,8 +83,9 @@ xp_get_toupper_table()
 	return toupper_table;
 }
 
-#define XP_STR_TOUPPER(c) (c < TOLOWER_TABLE_SIZE ? toupper_table[c] : c)
-#define XP_STR_TOLOWER(c) (c < TOLOWER_TABLE_SIZE ? tolower_table[c] : c)
+/* layout98: characters above 127 are negative, and read before the table */
+#define XP_STR_TOUPPER(c) ((unsigned)(c) < TOLOWER_TABLE_SIZE ? toupper_table[(unsigned)(c)] : (c))
+#define XP_STR_TOLOWER(c) ((unsigned)(c) < TOLOWER_TABLE_SIZE ? tolower_table[(unsigned)(c)] : (c))
 
 /* fast table driven tolower routine 
  *

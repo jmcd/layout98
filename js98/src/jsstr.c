@@ -1921,7 +1921,7 @@ js_InflateString(JSContext *cx, const char *bytes, size_t length)
     if (!chars)
 	return NULL;
     for (i = 0; i < length; i++)
-	chars[i] = (jschar) bytes[i];
+	chars[i] = (jschar) (unsigned char) bytes[i];	/* js98: was sign-extended */
     chars[i] = 0;
     return chars;
 }
