@@ -151,7 +151,8 @@ static void text_range(LO_TextStruct *text, int32 start, int32 end)
 
     if (attr->attrmask & LO_ATTR_UNDERLINE) {
 	below = text->line_height - text->y_offset - font_ascent(f) - 1;
-	if (below > 1) below = 1;
+	/* It is 0 on the last line of a cell that was laid out again. */
+	if (below > 1 || !text->line_height) below = 1;
 	canvas_fill(x, base + below, w, 1, attr->fg);
     }
     if (attr->attrmask & LO_ATTR_STRIKEOUT) {

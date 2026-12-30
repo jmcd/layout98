@@ -1,0 +1,24 @@
+<HTML><HEAD><TITLE>A site in frames</TITLE>
+<SCRIPT>
+var seen = 0, last = "";
+// The pages in the frame on the right call this as they load.
+function arrived(name) {
+  seen++;
+  last = name + ", page " + seen;
+  show();
+}
+// So does the bar, which may come after them.
+function show() {
+  var bar = frames["bar"].document;
+  if (bar.f) bar.f.where.value = last;
+}
+</SCRIPT></HEAD>
+<FRAMESET ROWS="64,*">
+  <FRAME SRC="frames/bar.html" NAME=bar SCROLLING=NO NORESIZE MARGINHEIGHT=6>
+  <FRAMESET COLS="170,*">
+    <FRAME SRC="frames/menu.html" NAME=menu>
+    <FRAME SRC="frames/start.html" NAME=main>
+  </FRAMESET>
+</FRAMESET>
+<NOFRAMES><BODY>This page needs frames. <A HREF="index.html">Go back.</A></BODY></NOFRAMES>
+</HTML>

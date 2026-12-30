@@ -3,7 +3,7 @@
 Netscape's HTML parser and layout engine from the 1998-03-31 source release,
 with a small front end. `make serve` opens pages from the Web in a browser, with the
 engine compiled to WebAssembly: type an address, or choose a year to see a page as the
-Web Archive kept it. Pictures, scripts and style sheets load, links work and forms are
+Web Archive kept it. Pictures, scripts, style sheets and frames load, links work and forms are
 sent. On 64-bit Linux, `render` draws a page to a PNG and
 `boxes` prints where everything on it lands. Scripts run on `../js98`, Netscape's
 JavaScript engine from the same release.
@@ -36,13 +36,15 @@ that any web server can serve, though pages from the Web need `serve.py`; openin
 - `web/charset.js`: character sets.
 - `web/view.js`, `web/view.css`: shows a page, and passes on the mouse and keyboard.
 - `web/engine.js`: `loadEngine()` gives `open(bytes, {width, height, address, ask, files, charset})`,
-  which returns a `Page` with its pixels, links and form controls. It also runs in
-  node. `ask` answers a script's `alert`, `confirm` and `prompt`; the browser's own
+  which returns a `Page` with its pixels, links and form controls, and those of each
+  `Frame` in it. It also runs in node. `ask` answers a script's `alert`, `confirm` and `prompt`; the browser's own
   dialogs do otherwise. `files` is where linked files come from.
+- `web/document.js`: makes what came from the Web into a document that can be opened.
 - `host/web.c`: the functions it calls in the WebAssembly module.
 
 Layout and the front end keep a page's state in global variables, so every page
-gets a new module instance, which lives as long as the page is on show. Compiled
+in the window gets a new module instance, which lives as long as the page is on show.
+Its frames share that instance. Compiled
 code and font files are shared, and a page takes a few milliseconds. The fonts are
 fetched whole (4.2 MB) and put in Emscripten's in-memory file system, where
 `font.c` opens them as usual.
@@ -65,6 +67,22 @@ place. The list that drops from a menu is the browser's. Netscape's own code
 (`LO_SubmitForm`, `NET_AddLOSubmitDataToURLStruct`) builds the request, which goes out
 through the proxy.
 
+**Frames.** Each has an `MWContext` of its own, in the same module instance, because
+scripts reach other frames through `parent` and `frames`. What the front end knows of
+one is a `Pane` (`host/host.h`); in the browser that is a `Frame` in `engine.js` and an
+element that scrolls in `view.js`. Layout decides where frames go and calls
+`FE_MakeGridWindow`. A frame's first page is a file like any other (`FETCH_FRAME`), so
+`onLoad` of the frameset waits for it. Later ones come from `Frame.request()`: `go_to` in
+`host/event.c` finds the frame that a link, form or script named, by Netscape's rules.
+When there is none of that name, the page goes into the whole window. An edge
+that is let go of moves (`LO_MoveGridEdge`), and the frames beside it open their pages
+again to fit.
+
+**Back.** `Page.snapshot()` says which document each frame has, how far it is scrolled and
+what is filled in; the history in `index.html` is a list of these. Going back within a
+frameset, `restore()` changes only the frames that differ. What scripts load into
+a frame before anyone has used the page does not become a step of its own.
+
 **Resizing** opens the page again and puts back what was filled in, as Back does.
 Its scripts then run again from the start, `alert` boxes included, and forget what
 they knew. So do they after each pause in editing the HTML.
@@ -83,7 +101,7 @@ layout that itself needs a file. The script is on the stack, so the browser cann
 returned to. `Page.fetchNow` then gets that file with a synchronous request, and the
 tab stands still meanwhile.
 
-**Character sets.** The engine takes one byte per character. Pages in a set like that
+**Character sets.** Each frame has its own. The engine takes one byte per character. Pages in a set like that
 (Latin, Cyrillic, Greek and so on) go in unchanged, with a table of what the bytes mean
 (`host_unicode`), and their forms send the same bytes back. Text in any other, such as
 UTF-8 or Shift_JIS, is converted to Windows-1252, and what that lacks becomes `?`;
@@ -99,10 +117,12 @@ only in what a pointer points to, or are cast back before the call.
 compares the pixels with `tests/*.png`, the same files the native build must
 match; then again with files that come late. `tests/interact.mjs` clicks links, fills in
 and submits forms, and checks what scripts make of it. `tests/loading.mjs` brings files
-one at a time, and tests `loader.js` and `charset.js`. All run twice, the second time with
-AddressSanitizer. None needs the Internet. `index.html` and `view.js` have no automated
-test. They were tried in Chrome, with pages of 1998 to today; `view.js` was tried in
-Firefox before scripts came.
+one at a time, and tests `loader.js` and `charset.js`. `tests/frames.mjs` tests targets, forms
+and scripts between frames, going back, resizing, dragging edges and character sets. All
+run twice, the second time with AddressSanitizer. None needs the Internet. `index.html`
+and `view.js` have no automated test. They were tried in Chrome, with the samples and pages
+of 1996 to today, framed ones among them; `view.js` was tried in Firefox before scripts and
+frames came.
 
 ## The proxy
 
@@ -207,6 +227,9 @@ stippled in black and white on pages that set a background.
     made of a bare `<SELECT>`.
   - `stystack.c`, `stystack.h` and `libstyle.c` called functions through pointers
     of another type.
+  - `layutil.c`: an element's `line_height` was whatever the memory held until its line was
+    shown, and stayed so on the last line of a cell laid out twice, so its links could be
+    underlined at the wrong height.
   - `mkutils.c` holds only the functions that encode a submitted form.
   - `laytable.c` and `laytags.c` dropped the style of a tag that was still open when
     a table, or a paragraph with a border, was laid out a second time.
@@ -259,14 +282,17 @@ stippled in black and white on pages that set a background.
 - **Loading**: a page shows only once all of its HTML has come. Passwords (HTTP's own),
   `ftp:` and `mailto:` do not work. Pages of today load, but mostly fall apart: Netscape 4
   knows little of their HTML, CSS and scripts.
-- **Frames** are sized but their pages are not loaded; each shows its address.
+- **Frames**: an edge that was dragged is back in its place when the window is resized or
+  its frameset is opened again, as by Back from elsewhere. Resizing opens every frame's page
+  again, so its scripts start afresh. There is one window: a target that names another, or
+  `_blank`, replaces the whole page.
 - **Layers** are positioned and stacked, but only lightly tested. Form controls
   always sit above them, as they did on Unix.
 - Form control sizes use Motif's defaults and have not been compared with a
   running Netscape.
 - Pages are cut off at 32767 pixels, the compositor's limit.
 - **In the browser**, links cannot be reached
-  with the keyboard, a link's target window is ignored, visited links look like
+  with the keyboard, visited links look like
   others, and text on the page cannot be selected. The engine runs on the page's
   main thread, so a page that takes long to lay out blocks the tab.
 

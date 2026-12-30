@@ -1,0 +1,9 @@
+<HTML><HEAD><TITLE>Found</TITLE></HEAD>
+<BODY BGCOLOR="#FFFFFF" onLoad="parent.arrived && parent.arrived('Found')">
+<H2>You looked for</H2>
+<SCRIPT>
+var q = unescape(location.search.replace(/^\?q=/, "").replace(/\+/g, " "));
+document.write("<P><TT>" + q.replace(/</g, "&lt;") + "</TT>");
+</SCRIPT>
+<P>which the form in the menu sent to this frame.
+</BODY></HTML>

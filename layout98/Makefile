@@ -7,7 +7,7 @@
 #   make serve      the same, then serve it at http://localhost:$(PORT)/ and fetch
 #                   pages from the Web for it
 #   make check-web  draw tests/ in WebAssembly and compare the pixels, then click
-#                   links, submit forms and load files there; use -j8
+#                   links, submit forms, load files and use frames there; use -j8
 CONFIG ?= debug
 PORT   ?= 8098
 # Emscripten's compiler, from PATH or else where emsdk was installed.
@@ -88,6 +88,7 @@ check-wasm check-wasm-asan: check-%: %
 	node tests/web.mjs build/$*/web
 	node tests/interact.mjs build/$*/web
 	node tests/loading.mjs build/$*/web
+	node tests/frames.mjs build/$*/web
 clean:
 	rm -rf build
 .PHONY: all js98 debug asan wasm wasm-asan web serve check check-debug check-asan check-proxy \

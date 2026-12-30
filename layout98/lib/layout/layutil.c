@@ -2072,6 +2072,8 @@ lo_NewElement(MWContext *context, lo_DocState *state, intn type,
 	{
 		eptr->lo_any.next = NULL;
 		eptr->lo_any.prev = NULL;
+		/* layout98: was never set for the last line of a cell laid out again */
+		eptr->lo_any.line_height = 0;
 #ifdef EDITOR
 		eptr->lo_any.edit_element = NULL;
 		eptr->lo_any.edit_offset = 0;

@@ -125,6 +125,12 @@ static void GetDocPosition(MWContext *cx, int where, int32 *x, int32 *y)
 
 static void SetDocTitle(MWContext *cx, char *title)
 {
+    History_entry *entry = cx->hist.cur_doc_ptr;	/* which document.title reads */
+
+    if (entry) {
+	free(entry->title);
+	entry->title = strdup(title ? title : "");
+    }
     if (cx->title) free(cx->title);
     cx->title = title ? strdup(title) : NULL;
 }

@@ -1,0 +1,14 @@
+<HTML><HEAD><TITLE>Bar</TITLE></HEAD>
+<BODY BGCOLOR="#003366" onLoad="parent.show && parent.show()">
+<FORM NAME=f onSubmit="return false">
+<FONT SIZE=5 COLOR="#FFFFFF"><B>Framed in 1998</B></FONT> &nbsp;
+<INPUT NAME=where SIZE=28>
+<INPUT TYPE=BUTTON VALUE="Red" onClick="parent.main.document.bgColor = '#FFCCCC'">
+<INPUT TYPE=BUTTON VALUE="Write" onClick="
+  var d = parent.main.document;
+  d.open();
+  d.write('<TITLE>Written</TITLE><BODY BGCOLOR=#CCFFCC><H2>Written by another frame</H2>');
+  d.write('<A HREF=start.html>Back to the start</A>');
+  d.close()">
+</FORM>
+</BODY></HTML>

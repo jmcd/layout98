@@ -97,6 +97,16 @@ const tests = {
     assert.ok(x >= 300 && y >= 200);
   },
 
+  async "a link in a cell that is laid out twice is underlined, not overlined"() {
+    const page = await open(`<BODY BGCOLOR=WHITE LINK=BLUE><TABLE WIDTH="100%"><TR><TD WIDTH="20%"><A HREF="a.html">none</A></TD>
+<TD>${"many words ".repeat(30)}</TD></TR></TABLE>`);
+    const [x, y] = find(page, `${SITE}a.html`), rows = [];
+    for (let row = y - 5; row < y + 25; row++)
+      if ([4, 8, 12, 16, 20].every(dx => pixel(page, x + dx, row) === "0,0,255")) rows.push(row - y);
+    assert.equal(rows.length, 1);
+    assert.ok(rows[0] > 8, `${rows}`);
+  },
+
   async "a link's target, and maps on either side"() {
     const page = await open(`<A HREF="t.html" TARGET=side>t</A><BR>
 <MAP NAME=m><AREA SHAPE=RECT COORDS="0,0,50,50" HREF="left.html"><AREA SHAPE=RECT COORDS="50,0,100,50" HREF="right.html"></MAP>
@@ -193,6 +203,11 @@ document.write("<TABLE BGCOLOR=RED WIDTH=100 HEIGHT=50><TR><TD><SCRIPT>document.
     assert.deepEqual(written.messages, []);
     assert.equal(pixel(written, 100, 30), "255,0,0");
     assert.throws(() => find(written, `${SITE}no.html`), "NOSCRIPT is hidden");
+  },
+
+  async "document.title"() {
+    const page = await open(`<TITLE>The title</TITLE><FORM NAME=f><INPUT NAME=t></FORM><SCRIPT>document.f.t.value = document.title</SCRIPT>`);
+    assert.equal(value(page, "t"), "The title");
   },
 
   async "onClick on a button, which a script changes"() {
