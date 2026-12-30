@@ -21,7 +21,7 @@ JS98   := ../js98
 
 INCDIRS := shim host third_party $(JS98)/compat $(JS98)/nspr $(JS98)/src include \
 	lib/layout lib/libparse lib/liblayer/include lib/liblayer/src lib/libstyle lib/libnet \
-	js/jsj sun-java/stubs/include nav-java/stubs/include \
+	lib/libmocha js/jsj sun-java/stubs/include nav-java/stubs/include \
 	nsprpub/pr/include nsprpub/pr/include/private nsprpub/lib/ds \
 	$(wildcard modules/*/public modules/*/include modules/*/src modules/*/*/include)
 DEFS := -DXP_UNIX -DLINUX -Dlinux -DNSPR20 -DNSPR -DNETSCAPE -DMOZILLA_CLIENT \

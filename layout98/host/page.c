@@ -24,22 +24,25 @@ const char *host_type_name(int type)
 }
 
 /*
- * Layout stops at an image with no WIDTH and HEIGHT until it hears the size.
- * That is only noted at first; a timer applies it and resumes, which can run
- * into the next image, hence the loop.
+ * Layout stops at a script until it has run, and at an image with no WIDTH and
+ * HEIGHT until it hears the size, which arrives by timer.  Going on can run into
+ * the next, hence the loop; a script can also ask for a timer from a timer.
  */
-static void unblock_images(MWContext *cx)
+void host_settle(MWContext *cx)
 {
-    lo_TopState *top;
     int tries;
 
-    for (tries = 0; tries < 10000; tries++) {
-	if ((top = lo_FetchTopState(cx->doc_id)) == NULL || !top->layout_blocking_element)
-	    return;
-	host_run_timers(10);
-    }
-    fprintf(stderr, "layout is stuck waiting on a %s\n",
-	    host_type_name(top->layout_blocking_element->type));
+    script_run();
+    for (tries = 0; tries < 10000 && host_run_timers(10); tries++) script_run();
+}
+
+static void check_stuck(MWContext *cx)
+{
+    lo_TopState *top = lo_FetchTopState(cx->doc_id);
+
+    if (top && top->layout_blocking_element)
+	fprintf(stderr, "layout is stuck waiting on a %s\n",
+		host_type_name(top->layout_blocking_element->type));
 }
 
 #define CHUNK 4096		/* the network delivered pages in pieces */
@@ -60,8 +63,10 @@ MWContext *host_load_html(const char *address, const char *html, size_t len)
     cx->XpixelsPerPoint = cx->YpixelsPerPoint = 96.0 / 72;
     cx->fontScalingPercentage = 1.0;
     cx->context_id = 1;
-    cx->img_cx = (IL_GroupContext *)cx;	/* only has to exist: see IL_GetImage */
+    cx->img_cx = (IL_GroupContext *)cx;	/* only have to exist: see IL_GetImage */
+    cx->color_space = (IL_ColorSpace *)cx;
     draw_start(cx);
+    script_start(cx, address);
 
     url = NET_CreateURLStruct(address, NET_DONT_RELOAD);
     url->content_type = strdup("text/html");
@@ -76,11 +81,11 @@ MWContext *host_load_html(const char *address, const char *html, size_t len)
 	    fprintf(stderr, "%s: parser reported an error\n", address);
 	    return NULL;
 	}
-	unblock_images(cx);
+	host_settle(cx);
     }
     stream->complete(stream);
-    unblock_images(cx);
-    host_run_timers(1000);
+    host_settle(cx);
+    check_stuck(cx);
 
     top = lo_FetchTopState(cx->doc_id);
     if (!top || !top->doc_state) { fprintf(stderr, "%s: no document\n", address); return NULL; }
@@ -114,16 +119,22 @@ MWContext *host_load(const char *path)
     return cx;
 }
 
+/* The size to draw at: the document's, or the window's if that is bigger. */
+static int side(int32 doc, int32 window)
+{
+    int n = doc > window ? doc : window;
+    return n > MAX_SIDE ? MAX_SIDE : n;
+}
+int host_canvas_width(void) { return side(host_doc_width, host_width); }
+int host_canvas_height(void) { return side(host_doc_height, host_height); }
+
 int host_draw(MWContext *cx)
 {
-    int w = host_doc_width > host_width ? host_doc_width : host_width;
-    int h = host_doc_height > host_height ? host_doc_height : host_height;
+    int w = host_canvas_width(), h = host_canvas_height();
 
-    if (w > MAX_SIDE || h > MAX_SIDE) {
-	fprintf(stderr, "page is %dx%d; drawing only the first %d pixels\n", w, h, MAX_SIDE);
-	if (w > MAX_SIDE) w = MAX_SIDE;
-	if (h > MAX_SIDE) h = MAX_SIDE;
-    }
+    if (host_doc_width > MAX_SIDE || host_doc_height > MAX_SIDE)
+	fprintf(stderr, "page is %dx%d; drawing only the first %d pixels\n",
+		(int)host_doc_width, (int)host_doc_height, MAX_SIDE);
     if (draw_page(cx, w, h)) return 1;
     fprintf(stderr, "out of memory\n");
     return 0;

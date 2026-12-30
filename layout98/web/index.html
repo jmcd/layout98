@@ -66,11 +66,12 @@
     if (shown === place.doc && view.page) place.doc.filled = view.page.filled();
   }
 
-  async function visit(place) {
+  async function visit(place, replaces) {
     leave();
-    places.splice(at + 1, Infinity, place);
-    at = places.length - 1;
-    if (at) history.pushState(at, "");
+    if (replaces && at >= 0) places[at] = place;
+    else places.splice(++at, Infinity, place);
+    if (replaces) ;
+    else if (at) history.pushState(at, "");
     else history.replaceState(at, "");
     await arrive(place);
   }
@@ -92,12 +93,24 @@
     if (place !== places[at]) return;		// already somewhere else
     if (place.y === undefined) Object.assign(place, { x: 0, y: 0 }, anchor(place.address));
     pane.scrollTo(place.x, place.y);
+    view.start();
   }
 
   const anchor = address => address.includes("#") ? view.page?.locate(address) : null;
 
   // ---- drawing ----
-  let shown, drawnWidth = 0, latest = 0, timer;
+  let shown, drawnWidth = 0, latest = 0, timer, took;
+
+  // After anything happens to the page, which may have run scripts.
+  function update(page, link) {
+    document.title = page.title ? `${page.title} – layout98` : "layout98";
+    $("status").textContent = `${page.width} × ${page.height}, ${took} ms`;
+    $("link").textContent = page.status || (link === "" ? "Submit form" : "");
+    const said = page.messages.splice(0).join("\n");
+    if (!said) return;
+    const lines = `${$("error").textContent}\n${said}`.trim().split("\n");
+    showError(new Error(lines.slice(-12).join("\n")));
+  }
 
   // Returns whether it is on show; something newer may have overtaken it.
   async function draw(doc, address) {
@@ -108,6 +121,7 @@
     if (!width || !height) return false;
     const start = performance.now();
     try {
+      showError(null);
       const page = await openPage(encode(doc.html || " "), { width, height, address });
       if (mine !== latest) return false;
       const again = shown === doc && view.page;
@@ -118,10 +132,7 @@
       if (again) view.focus(focused);
       shown = doc;
       drawnWidth = width;
-      document.title = page.title ? `${page.title} – layout98` : "layout98";
-      $("status").textContent =
-        `${page.width} × ${page.height}, ${Math.round(performance.now() - start)} ms`;
-      showError(null);
+      took = Math.round(performance.now() - start);
       return true;
     } catch (error) {
       if (mine === latest) {
@@ -143,7 +154,10 @@
 
   const redrawSoon = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => places[at] && draw(places[at].doc, places[at].address), 150);
+    timer = setTimeout(async () => {
+      const place = places[at];
+      if (place && await draw(place.doc, place.address)) view.start();
+    }, 150);
   };
   source.addEventListener("input", () => {
     if (!places[at]) return;
@@ -155,7 +169,8 @@
   // ---- going somewhere ----
   const view = new View(pane, {
     onRequest: follow,
-    onLink: link => { $("link").textContent = link === "" ? "Submit form" : link ?? ""; },
+    onGo: distance => { if (places[at + distance]) history.go(distance); },
+    onUpdate: update,
     onError: failed,
   });
 
@@ -163,12 +178,12 @@
     const { address } = request, from = places[at];
     if (request.isForm) return visit({ doc: { html: describe(request) }, address });
     if (address.includes("#") && view.page.locate(address))
-      return visit({ doc: from.doc, address });
-    return load(address);
+      return visit({ doc: from.doc, address }, request.replaces);
+    return load(address, request.replaces);
   }
 
   let loading = 0;
-  async function load(address) {
+  async function load(address, replaces) {
     const mine = ++loading;
     try {
       if (!URL.canParse(address) || new URL(address).origin !== location.origin)
@@ -176,7 +191,7 @@
       const reply = await fetch(address);
       if (!reply.ok) throw new Error(`${address}\n${reply.status} ${reply.statusText}`);
       const html = decode(new Uint8Array(await reply.arrayBuffer()));
-      if (mine === loading) await visit({ doc: { html }, address });
+      if (mine === loading) await visit({ doc: { html }, address }, replaces);
     } catch (error) {
       if (mine === loading) showError(error);
     }

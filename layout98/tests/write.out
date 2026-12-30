@@ -1,0 +1,28 @@
+JavaScript Error: file:tests/write.html, line 19:
+nothing is not defined.
+cannot load file:tests/missing.js
+alert: never mind
+title "document.write"  window 640  document 443x334
+bullet    x=30   y=13   w=9    h=9   
+text      x=48   y=8    w=39   h=19   16px "item 1"
+bullet    x=30   y=32   w=9    h=9   
+text      x=48   y=27   w=39   h=19   16px "item 2"
+bullet    x=30   y=51   w=9    h=9   
+text      x=48   y=46   w=39   h=19   16px "item 3"
+text      x=8    y=84   w=36   h=19   16px "outer "
+text      x=44   y=84   w=36   h=19   16px "inner "
+text      x=80   y=84   w=24   h=19   16px link "link"
+table     x=8    y=122  w=67   h=29  
+cell      x=11   y=125  w=61   h=23  
+  text      x=13   y=127  w=12   h=19   16px "in"
+  text      x=25   y=127  w=45   h=19   16px " a table"
+form      x=8    y=209  w=178  h=41  
+text      x=186  y=218  w=4    h=19   16px " "
+form      x=190  y=209  w=178  h=41  
+text      x=368  y=218  w=4    h=19   16px " "
+form      x=372  y=210  w=19   h=27  
+text      x=391  y=218  w=4    h=19   16px " "
+form      x=395  y=170  w=40   h=77  
+text      x=8    y=269  w=238  h=19   16px "page, then script; link; file:tests/x.html"
+text      x=246  y=269  w=4    h=19   16px " "
+text      x=8    y=307  w=90   h=19   16px "After an error "

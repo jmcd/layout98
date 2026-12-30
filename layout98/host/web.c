@@ -9,9 +9,35 @@
 #include "xp.h"
 #include "net.h"
 #include "layout.h"
+#include "libevent.h"
 #include "host.h"
 
 static MWContext *page;
+
+/*
+ * After anything is done to the page: let scripts run, and bring the canvas and
+ * the list of controls up to date with what they did.
+ */
+static int32 drawn_doc;
+static int control_version;
+
+static int list_controls(void);
+
+static void finish(void)
+{
+    static int in;
+
+    if (in || !page) return;		/* called from a dialog */
+    in = 1;
+    host_settle(page);
+    if (page->doc_id != drawn_doc || canvas.w != host_canvas_width() ||
+	canvas.h != host_canvas_height()) {
+	drawn_doc = page->doc_id;
+	host_draw(page);
+    } else draw_update(page);
+    if (list_controls()) control_version++;
+    in = 0;
+}
 
 /* 0, with a message on stderr, if the page cannot be drawn. */
 int web_open(const char *address, const char *html, int len, int width, int height)
@@ -23,8 +49,39 @@ int web_open(const char *address, const char *html, int len, int width, int heig
     host_width = width;
     host_height = height;
     page = host_load_html(address, html, len);
-    return page && host_draw(page);
+    if (!page || !host_draw(page)) return 0;
+    drawn_doc = page->doc_id;
+    list_controls();
+    host_go_live();
+    return 1;
 }
+
+/* Run the timers that are due.  Returns how long until the next, in ms, or -1. */
+int web_timers(void)
+{
+    finish();
+    return host_next_timer();
+}
+
+/* ---- what scripts did, besides drawing ---- */
+
+const char *web_status(void) { return host_status(page); }
+/* A different number means that the controls are not the ones they were. */
+int web_controls_version(void) { return control_version; }
+
+int web_go(void) { int n = host_go; host_go = 0; return n; }
+
+/* Where to scroll to, or NULL to stay. */
+const int32 *web_scroll_to(void)
+{
+    static int32 at[2];
+
+    if (!host_scrolled) return NULL;
+    host_scrolled = 0;
+    at[0] = host_scroll[0]; at[1] = host_scroll[1];
+    return at;
+}
+void web_scrolled(int x, int y) { if (!host_scrolled) { host_scroll[0] = x; host_scroll[1] = y; } }
 
 /* RGBA rows. */
 uint8 *web_pixels(void) { return canvas.px; }
@@ -46,7 +103,7 @@ const int32 *web_changed(void)
 /* ---- links ---- */
 
 /* type is a CL_EventType: 0 button down, 1 up, 3 moved. */
-void web_mouse(int type, int x, int y) { host_mouse(page, type, x, y); }
+void web_mouse(int type, int x, int y) { host_mouse(page, type, x, y); finish(); }
 
 /* The link under the mouse: NULL for none, "" for an image that submits a form. */
 const char *web_link(void) { return host_link; }
@@ -102,6 +159,7 @@ int web_request(void)
 const char *web_request_address(void) { return request->address; }
 const char *web_request_target(void) { return request->window_target ? request->window_target : ""; }
 const char *web_request_headers(void) { return request->post_headers ? request->post_headers : ""; }
+int web_request_replaces(void) { return host_request_replaces; }
 int web_request_is_form(void) { return host_request_is_form; }
 int web_request_method(void) { return request->method; }	/* URL_GET_METHOD is 0, URL_POST_METHOD 1 */
 const char *web_request_body(void) { return body; }
@@ -110,20 +168,49 @@ int web_request_body_size(void) { return body_size; }
 /* ---- form controls, by their order in the document ---- */
 
 static LO_FormElementStruct **controls;
-static XP_Rect *places;
+static FormInfo *infos;			/* how each was when listed */
 static int control_count;
 
-int web_controls(void)
+static void describe(LO_FormElementStruct *form, const XP_Rect *at, FormInfo *info)
 {
-    int n = draw_controls(NULL, 0, NULL);
-
-    free(controls);
-    free(places);
-    controls = malloc((n + 1) * sizeof *controls);
-    places = malloc((n + 1) * sizeof *places);
-    control_count = controls && places ? draw_controls(controls, n, places) : 0;
-    return control_count;
+    form_describe(form, info);
+    info->x = at->left;
+    info->y = at->top;
+    info->width = at->right - at->left;
+    info->height = at->bottom - at->top;
 }
+
+/* Whether they are the same but for what a person can change. */
+static int same(const FormInfo *a, const FormInfo *b)
+{
+    FormInfo c = *a;
+
+    c.first = b->first; c.left = b->left; c.on = b->on;
+    return !memcmp(&c, b, sizeof c);
+}
+
+/* Returns whether there are different ones from last time. */
+static int list_controls(void)
+{
+    int n = draw_controls(NULL, 0, NULL), i, differ = n != control_count;
+    LO_FormElementStruct **list = calloc(n + 1, sizeof *list);
+    XP_Rect *places = calloc(n + 1, sizeof *places);
+    FormInfo *now = calloc(n + 1, sizeof *now);
+
+    if (!list || !places || !now) { fprintf(stderr, "out of memory\n"); exit(1); }
+    draw_controls(list, n, places);
+    for (i = 0; i < n; i++) {
+	describe(list[i], &places[i], &now[i]);
+	if (!differ) differ = list[i] != controls[i] || !same(&now[i], &infos[i]);
+    }
+    free(places); free(controls); free(infos);
+    controls = list;
+    infos = now;
+    control_count = n;
+    return differ;
+}
+
+int web_controls(void) { return control_count; }
 
 static LO_FormElementStruct *control(int i)
 {
@@ -135,12 +222,12 @@ static LO_FormElementStruct *control(int i)
 const FormInfo *web_control(int i)
 {
     static FormInfo info;
+    LO_FormElementStruct *form = control(i);
+    XP_Rect at;
 
-    form_describe(control(i), &info);
-    info.x = places[i].left;
-    info.y = places[i].top;
-    info.width = places[i].right - places[i].left;
-    info.height = places[i].bottom - places[i].top;
+    at.left = infos[i].x; at.top = infos[i].y;
+    at.right = at.left + infos[i].width; at.bottom = at.top + infos[i].height;
+    describe(form, &at, &info);
     return &info;
 }
 
@@ -155,10 +242,51 @@ static int option_on;
 const char *web_option(int i, int option) { return form_option(control(i), option, &option_on); }
 int web_option_on(void) { return option_on; }		/* the one web_option last gave */
 
+/* Which control a script wants the keyboard in, once, or -1.  web_wants says what for. */
+static int wants;
+int web_wanted(void)
+{
+    LO_FormElementStruct *form = form_wanted;
+    int i;
+
+    form_wanted = NULL;
+    wants = form_wants;
+    for (i = 0; form && i < control_count; i++) if (controls[i] == form) return i;
+    return -1;
+}
+int web_wants(void) { return wants; }		/* FORM_FOCUS, FORM_BLUR or FORM_SELECT */
+
 void web_type(int i, const char *text) { form_type(control(i), text); }
 void web_choose(int i, int option, int on) { form_choose(control(i), option, on); }
 void web_toggle(int i, int on) { form_toggle(page, control(i), on); }
 void web_scroll(int i, int first, int left) { form_scroll(control(i), first, left); }
 void web_press(int i, int on) { form_press(control(i), on); }
-void web_click(int i) { form_click(page, control(i)); }
-void web_submit(int i) { event_submit(page, control(i)); }
+/* What has been filled in so far is not for onChange to hear of. */
+void web_filled(void) { int i; for (i = 0; i < control_count; i++) forget_change(controls[i]); }
+/* These tell scripts; those above do not. */
+void web_chosen(int i) { form_chosen(page, control(i)); finish(); }
+void web_click(int i) { form_click(page, control(i)); finish(); }
+void web_submit(int i)
+{
+    form_commit(page, control(i));
+    event_submit(page, control(i));
+    finish();
+}
+void web_focus(int i) { form_event(page, control(i), EVENT_FOCUS); finish(); }
+void web_blur(int i)
+{
+    form_commit(page, control(i));
+    form_event(page, control(i), EVENT_BLUR);
+    finish();
+}
+void web_select(int i) { form_event(page, control(i), EVENT_SELECT); finish(); }
+
+/* i is -1 for a key pressed outside the controls.  0 if a script refuses it. */
+int web_key(int i, int type, int which, int modifiers)
+{
+    static const int32 types[] = { EVENT_KEYDOWN, EVENT_KEYPRESS, EVENT_KEYUP };
+    int allowed = form_key(page, i < 0 ? NULL : control(i), types[type], which, modifiers);
+
+    finish();
+    return allowed;
+}

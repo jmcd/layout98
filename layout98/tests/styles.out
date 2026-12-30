@@ -1,0 +1,22 @@
+title "Style sheets of both kinds"  window 640  document 640x307
+text      x=8    y=8    w=128  h=28   24px bold "Red heading"
+table     x=8    y=55   w=117  h=60  
+cell      x=13   y=60   w=107  h=50  
+  text      x=19   y=66   w=95   h=19   16px "In a green box "
+text      x=8    y=134  w=44   h=19   16px "after it "
+table     x=8    y=172  w=182  h=51  
+cell      x=11   y=175  w=119  h=45  
+  table     x=13   y=177  w=115  h=41  
+  cell      x=18   y=182  w=105  h=31  
+    text      x=24   y=188  w=93   h=19   16px "A box in a cell"
+cell      x=132  y=175  w=55   h=45  
+  text      x=134  y=188  w=51   h=19   16px italic "not blue"
+bullet    x=30   y=247  w=9    h=9   
+text      x=48   y=242  w=24   h=19   16px "An "
+text      x=72   y=242  w=23   h=19   16px italic "EM"
+text      x=95   y=242  w=47   h=19   16px " in blue"
+text      x=464  y=280  w=76   h=19   16px "on the right "
+text      x=540  y=280  w=46   h=19   16px "LOUD"
+text      x=586  y=280  w=4    h=19   16px " "
+text      x=590  y=280  w=38   h=19   16px bold "green"
+text      x=628  y=280  w=4    h=19   16px " "

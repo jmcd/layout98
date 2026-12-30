@@ -1,0 +1,31 @@
+<HTML><HEAD><TITLE>JavaScript style sheets</TITLE>
+<STYLE TYPE="text/javascript">
+var base = 12;
+document.tags.BODY.backgroundColor = "#F0F0FF";
+document.tags.BODY.marginLeft = "30px";
+document.tags.H1.fontSize = base * 2.5 + "pt";
+document.tags.H1.color = "#660066";
+document.tags.P.textIndent = "24px";
+with (document.classes.note.all) {
+  backgroundColor = "#CCFFCC";
+  borderStyle = "solid";
+  borderWidths("2px");
+  borderColor = "#009900";
+  textIndent = "0px";
+  paddings("8px");
+  marginRight = "120px";
+}
+contextual(tags.UL, tags.EM).color = "#0000CC";
+document.ids.last.textAlign = "right";
+</STYLE></HEAD>
+<BODY>
+<H1>A style sheet in JavaScript</H1>
+<P>Netscape proposed this to the W3C in 1996, which chose CSS instead. Being a script, it
+can calculate: the size of the heading is two and a half times a variable.
+<P CLASS=note>A paragraph of the class <TT>note</TT> has a border and a colour behind it.
+<UL><LI>An <EM>EM</EM> in a list is blue<LI>but only in a list</UL>
+<P>as <EM>this one</EM> shows.
+<P ID=last>This paragraph has an ID.
+<P><A HREF="styles.html">The same in CSS</A> |
+<A HREF="index.html">Back to the start</A>
+</BODY></HTML>

@@ -5,6 +5,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "xp.h"
 #include "net.h"
 #include "libi18n.h"
@@ -13,6 +17,7 @@
 #include "font.h"
 
 int host_trace;
+static char *status;
 
 void host_note(const char *name)
 {
@@ -82,10 +87,55 @@ static char *TranslateISOText(MWContext *cx, int charset, char *text)
     return text;
 }
 
-static void Message(MWContext *cx, const char *msg)
+/* ---- the status line and dialogs ---- */
+
+const char *host_status(MWContext *cx)
 {
-    if (host_trace && msg)
-	fprintf(stderr, "front end: %s\n", msg);
+    static char *shown;
+
+    free(shown);
+    return shown = strdup(status && *status ? status : cx->defaultStatus ? cx->defaultStatus : "");
+}
+
+/* The text is window.status, or the address of the link under the mouse. */
+static void Progress(MWContext *cx, const char *msg)
+{
+    free(status);
+    status = msg ? strdup(msg) : NULL;
+    if (host_trace && msg) fprintf(stderr, "status: %s\n", msg);
+}
+
+/*
+ * Show a dialog and wait.  The answer is NULL for Cancel, or else text to free.
+ * The programs have nobody to ask, so they print the question and say OK.
+ */
+#ifdef __EMSCRIPTEN__
+#undef __attribute__		/* the old headers empty it, but EM_JS needs it */
+EM_JS(char *, ask, (const char *kind, const char *text, const char *usual), {
+    return Module["ask"] ? Module["ask"](kind, text, usual) : 0;
+});
+#else
+static char *ask(const char *kind, const char *text, const char *usual)
+{
+    fprintf(stderr, "%s: %s\n", kind, text);
+    return strdup(usual);
+}
+#endif
+
+void FE_Alert(MWContext *cx, const char *msg) { free(ask("alert", msg ? msg : "", "")); }
+static void Alert(MWContext *cx, const char *msg) { FE_Alert(cx, msg); }
+
+static Bool Confirm(MWContext *cx, const char *msg)
+{
+    char *answer = ask("confirm", msg ? msg : "", "");
+
+    free(answer);
+    return answer != NULL;
+}
+
+static char *Prompt(MWContext *cx, const char *msg, const char *usual)
+{
+    return ask("prompt", msg ? msg : "", usual ? usual : "");
 }
 
 /*
@@ -109,27 +159,60 @@ ContextFuncs *host_functions(void)
     f.GetDocPosition = GetDocPosition;
     f.SetDocTitle = SetDocTitle;
     f.TranslateISOText = TranslateISOText;
-    f.Progress = Message;
-    f.Alert = Message;
+    f.Progress = Progress;
+    f.Alert = Alert;
+    f.Confirm = Confirm;
+    f.Prompt = Prompt;
     draw_functions(&f);
     form_functions(&f);
     return &f;
 }
 
-/* ---- timers ---- */
+/*
+ * ---- timers ----
+ *
+ * While a page loads, and always in the programs, time stands still: only what
+ * was asked for with no delay runs, and the result is the same every time.
+ * Once a page is open in a browser, host_go_live makes time real.
+ */
 
-typedef struct Timer { struct Timer *next; TimeoutCallbackFunction fn; void *arg; uint32 due; } Timer;
+typedef struct Timer { struct Timer *next; TimeoutCallbackFunction fn; void *arg; uint32 due; int id; } Timer;
 static Timer *timers;
-static uint32 now;
+static int live;
+static double started;
 
+static double clock_ms(void)
+{
+    struct timeval tv;
+
+    gettimeofday(&tv, NULL);
+    return tv.tv_sec * 1000.0 + tv.tv_usec / 1000;
+}
+
+void host_go_live(void) { live = 1; started = clock_ms(); }
+
+/* Milliseconds; it never goes back. */
+uint32 host_now(void)
+{
+    static uint32 now;
+    double t;
+
+    if (live && (t = clock_ms() - started) > now) now = t;
+    return now;
+}
+
+/* The answer is a number, not an address, so that an old one matches nothing. */
 void *FE_SetTimeout(TimeoutCallbackFunction fn, void *arg, uint32 msecs)
 {
+    static int id;
     Timer *t = malloc(sizeof *t), **p = &timers;
 
-    t->fn = fn; t->arg = arg; t->due = now + msecs;
+    if (msecs > 0x7FFFFFFF) msecs = 0x7FFFFFFF;
+    t->fn = fn; t->arg = arg; t->due = host_now() + msecs; t->id = ++id;
     while (*p && (*p)->due <= t->due) p = &(*p)->next;
     t->next = *p;
-    return *p = t;
+    *p = t;
+    return (void *)(size_t)t->id;
 }
 
 void FE_ClearTimeout(void *id)
@@ -137,20 +220,30 @@ void FE_ClearTimeout(void *id)
     Timer **p, *t;
 
     for (p = &timers; (t = *p) != NULL; p = &t->next)
-	if (t == id) { *p = t->next; free(t); return; }
+	if (t->id == (int)(size_t)id) { *p = t->next; free(t); return; }
 }
 
-/* Run timers in virtual time; bounded because blinking text never stops. */
-void host_run_timers(int limit)
+/* Run up to `limit' timers that are due.  Returns how many it ran. */
+int host_run_timers(int limit)
 {
     Timer *t;
+    int n = 0;
 
-    while (limit-- > 0 && (t = timers) != NULL) {
+    while (n < limit && (t = timers) != NULL && t->due <= host_now()) {
 	timers = t->next;
-	now = t->due;
 	t->fn(t->arg);
 	free(t);
+	n++;
     }
+    return n;
+}
+
+/* Milliseconds until a timer is due, or -1 if there are none. */
+int host_next_timer(void)
+{
+    uint32 now = host_now();
+
+    return !timers ? -1 : timers->due > now ? timers->due - now : 0;
 }
 
 void FE_GetFullWindowSize(MWContext *cx, int32 *w, int32 *h) { *w = host_width; *h = host_height; }

@@ -1,5 +1,4 @@
-title "Script"  window 640  document 150x35
+title "Script"  window 640  document 145x35
 text      x=8    y=8    w=44   h=19   16px "before "
-text      x=52   y=8    w=32   h=19   16px "after "
-text      x=84   y=8    w=54   h=19   16px "no script"
-text      x=138  y=8    w=4    h=19   16px " "
+text      x=52   y=8    w=49   h=19   16px bold "written"
+text      x=101  y=8    w=36   h=19   16px " after "

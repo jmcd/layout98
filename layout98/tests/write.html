@@ -1,0 +1,25 @@
+<HTML><HEAD><TITLE>document.write</TITLE>
+<SCRIPT>function item(text) { document.write("<LI>", text); } var forms = 0;</SCRIPT></HEAD>
+<BODY onLoad="document.f.loaded.value = 'after ' + document.links.length + ' link'">
+<UL><SCRIPT>for (var i = 1; i < 4; i++) item("item " + i);</SCRIPT></UL>
+<SCRIPT>
+document.write("<P>outer <SCRIPT>document.write('inner <A HREF=x.html>link</A>')<\/SCRIPT>");
+document.write("<TABLE BORDER=1><TR><TD>in a");
+</SCRIPT> table</TABLE>
+<FORM NAME=f><INPUT NAME=t VALUE=page> <INPUT NAME=loaded> <INPUT TYPE=CHECKBOX NAME=c>
+<SELECT NAME=s SIZE=3><OPTION SELECTED>only</SELECT></FORM>
+<SCRIPT>
+document.f.t.value += ", then script";
+document.f.c.checked = true;
+document.f.s.length = 5;
+document.f.s.options[1] = new Option("added", "v", false, true);
+document.f.s.options[0].text = "first";
+document.f.s.length = 2;
+document.write("<P>", document.f.t.value, "; ", document.links[0].text, "; ", document.links[0].href);
+nothing.here = 1;
+</SCRIPT>
+<P>After an error
+<SCRIPT>setTimeout("alert('never mind')", 0); setTimeout("alert('not at all')", 1000);</SCRIPT>
+<SCRIPT LANGUAGE="VBScript">MsgBox "not run"</SCRIPT>
+<SCRIPT SRC="missing.js"></SCRIPT><NOSCRIPT>not shown</NOSCRIPT>
+</BODY></HTML>

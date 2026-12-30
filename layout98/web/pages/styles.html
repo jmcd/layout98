@@ -1,0 +1,23 @@
+<HTML><HEAD><TITLE>Style sheets</TITLE>
+<STYLE TYPE="text/css">
+<!--
+BODY { background-color: #FFFFF0; margin-left: 30px }
+H1 { font-size: 30pt; font-family: Arial, sans-serif; color: #006666 }
+P { text-indent: 24px; line-height: 150% }
+.note { background-color: #FFFF99; border-style: solid; border-width: 2px;
+        border-color: #CC9900; padding: 8px; margin-right: 120px }
+EM { color: #CC0000; font-style: normal; font-weight: bold }
+#last { text-align: right; text-transform: uppercase; font-size: 9pt }
+-->
+</STYLE></HEAD>
+<BODY>
+<H1>A style sheet in CSS</H1>
+<P>The first line of each paragraph is indented, and the lines are half as high again as they
+would otherwise be. The heading is big, green and in another typeface, and a word such as
+<EM>this</EM> is red and bold instead of italic.
+<P CLASS=note>A paragraph of the class <TT>note</TT> has a border and a colour behind it.
+<P>Netscape's engine turns each of these rules into a line of JavaScript, and then runs it.
+<P ID=last>This paragraph has an ID.
+<P><A HREF="jsstyles.html">The same in JavaScript</A> |
+<A HREF="index.html">Back to the start</A>
+</BODY></HTML>

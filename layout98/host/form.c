@@ -10,6 +10,7 @@
 #include "libi18n.h"
 #include "csid.h"
 #include "layout.h"
+#include "libevent.h"
 #include "host.h"
 #include "font.h"
 
@@ -68,6 +69,7 @@ typedef struct {
     int submits;		/* Return submits the form */
     int first, left;		/* the line and column scrolled to */
     int pressed;		/* the mouse is holding a button down */
+    char *before;		/* the text when last offered to onChange */
 } State;
 
 static State *state(LO_FormElementData *d)
@@ -77,6 +79,33 @@ static State *state(LO_FormElementData *d)
 	exit(1);
     }
     return d->ele_minimal.FE_Data;
+}
+
+/*
+ * Where layout and scripts look for the text of a control that can be edited,
+ * or NULL.  It starts as a copy of what the page gave.
+ */
+static PA_Block *current_text(LO_FormElementData *d)
+{
+    PA_Block *text, usual;
+
+    if (d->type == FORM_TYPE_TEXTAREA) {
+	text = &d->ele_textarea.current_text;
+	usual = d->ele_textarea.default_text;
+    } else if (is_text(d->type) && d->type != FORM_TYPE_READONLY) {
+	text = &d->ele_text.current_text;
+	usual = d->ele_text.default_text;
+    } else return NULL;
+    if (!*text) *text = (PA_Block)XP_STRDUP(text_or(usual, ""));
+    return text;
+}
+
+static void set_current_text(LO_FormElementData *d, char *s)
+{
+    PA_Block *text = current_text(d);
+
+    if (*text) XP_FREE(*text);
+    *text = (PA_Block)s;
 }
 
 /* The text shown by any control that shows text. */
@@ -128,6 +157,7 @@ void form_measure(MWContext *cx, LO_FormElementStruct *form)
 	    state(d);
 	}
     }
+    current_text(d);
     f = form_font(form);
     line = font_ascent(f) + font_descent(f);
     h = line + 2 * EDGE;
@@ -461,20 +491,21 @@ static char *sent_text(LO_FormElementStruct *form)
 static void GetFormElementValue(MWContext *cx, LO_FormElementStruct *form, XP_Bool remove)
 {
     LO_FormElementData *d = form->element_data;
-    PA_Block *text = NULL, usual = NULL;
 
     if (remove) draw_forget(form);
-    if (!d) return;
-    if (d->type == FORM_TYPE_TEXTAREA) {
-	text = &d->ele_textarea.current_text;
-	usual = d->ele_textarea.default_text;
-    } else if (is_text(d->type) && d->type != FORM_TYPE_READONLY) {
-	text = &d->ele_text.current_text;
-	usual = d->ele_text.default_text;
-    }
-    if (!text) return;
-    if (*text && *text != usual) XP_FREE(*text);
-    *text = (PA_Block)sent_text(form);
+    if (d && current_text(d)) set_current_text(d, sent_text(form));
+}
+
+/* Whatever is there now is no news to onChange. */
+void forget_change(LO_FormElementStruct *form)
+{
+    State *s;
+
+    if (!current_text(form->element_data)) return;
+    s = state(form->element_data);
+
+    free(s->before);
+    s->before = strdup(form_text(form));
 }
 
 static void ResetFormElement(MWContext *cx, LO_FormElementStruct *form)
@@ -488,6 +519,8 @@ static void ResetFormElement(MWContext *cx, LO_FormElementStruct *form)
     free(s->typed);
     s->typed = NULL;
     s->first = s->left = 0;
+    if (current_text(d)) set_current_text(d, XP_STRDUP(form_text(form)));
+    forget_change(form);
     if (d->type == FORM_TYPE_CHECKBOX || d->type == FORM_TYPE_RADIO)
 	d->ele_toggle.toggled = d->ele_toggle.default_toggle;
     if (d->type == FORM_TYPE_SELECT_ONE || d->type == FORM_TYPE_SELECT_MULT)
@@ -514,7 +547,7 @@ void FE_FreeFormElement(MWContext *cx, LO_FormElementData *d)
     if (!d) return;
     draw_forget(d);
     if (d->type == FORM_TYPE_HIDDEN || d->type == FORM_TYPE_KEYGEN) return;	/* no widget */
-    if ((s = d->ele_minimal.FE_Data) != NULL) free(s->typed);
+    if ((s = d->ele_minimal.FE_Data) != NULL) { free(s->typed); free(s->before); }
     free(s);
     d->ele_minimal.FE_Data = NULL;
 }
@@ -530,13 +563,24 @@ void form_functions(ContextFuncs *f)
 
 /* ---- what the person does to a control ---- */
 
+static void show_text(LO_FormElementStruct *form, const char *text)
+{
+    State *s = state(form->element_data);
+    char *old = s->typed;
+
+    s->typed = strdup(text);
+    free(old);
+    draw_again(form);
+}
+
 void form_type(LO_FormElementStruct *form, const char *text)
 {
     State *s = state(form->element_data);
 
-    free(s->typed);
-    s->typed = strdup(text);
-    draw_again(form);
+    if (!current_text(form->element_data)) return;
+    if (!s->before) forget_change(form);
+    show_text(form, text);
+    set_current_text(form->element_data, XP_STRDUP(text));
 }
 
 void form_scroll(LO_FormElementStruct *form, int first, int left)
@@ -575,18 +619,152 @@ void form_toggle(MWContext *cx, LO_FormElementStruct *form, int on)
     draw_again(form);
 }
 
+/*
+ * ---- telling scripts ----
+ *
+ * As the callbacks in ns/cmd/xfe/forms.c do: the control changes first, then the
+ * script hears of it, and what happens next is up to its answer.
+ */
+
+static JSEvent *new_event(LO_FormElementStruct *form, int32 type)
+{
+    JSEvent *event = XP_NEW_ZAP(JSEvent);
+
+    event->type = type;
+    if (form) {
+	event->layer_id = form->layer_id;
+	event->docx = event->x = form->x + form->x_offset;
+	event->docy = event->y = form->y + form->y_offset;
+    }
+    return event;
+}
+
+/* An event that a script can only watch. */
+void form_event(MWContext *cx, LO_FormElementStruct *form, int32 type)
+{
+    ET_SendEvent(cx, (LO_Element *)form, new_event(form, type), NULL, NULL);
+}
+
+/* Offer onChange text that has been edited since it last heard. */
+void form_commit(MWContext *cx, LO_FormElementStruct *form)
+{
+    State *s = state(form->element_data);
+
+    if (!s->before || !strcmp(s->before, form_text(form))) return;
+    forget_change(form);
+    form_event(cx, form, EVENT_CHANGE);
+}
+
+/* A person has made a choice, all at once. */
+void form_chosen(MWContext *cx, LO_FormElementStruct *form)
+{
+    if (current_text(form->element_data)) form_commit(cx, form);
+    else form_event(cx, form, EVENT_CHANGE);
+}
+
+/* What a click did, so that a script can undo it by returning false. */
+static void clicked(MWContext *cx, LO_Element *e, int32 type, void *was, ETEventStatus status)
+{
+    LO_FormElementStruct *form = &e->lo_form, *other = was;
+
+    if (status == EVENT_PANIC || !form->element_data) return;	/* another document by now */
+    switch (form->element_data->type) {
+      case FORM_TYPE_CHECKBOX:
+	if (status != EVENT_OK) form_toggle(cx, form, other != NULL);
+	break;
+      case FORM_TYPE_RADIO:
+	if (status == EVENT_OK || other == form) break;
+	if (other) form_toggle(cx, other, 1);
+	form_toggle(cx, form, 0);
+	break;
+      case FORM_TYPE_SUBMIT:
+	if (status == EVENT_OK) event_submit(cx, form);
+	break;
+      case FORM_TYPE_RESET:
+	if (status == EVENT_OK) LO_ResetForm(cx, form);
+	break;
+      default:
+	break;
+    }
+}
+
 void form_click(MWContext *cx, LO_FormElementStruct *form)
 {
     LO_FormElementData *d = form->element_data;
+    LO_FormElementStruct *was = NULL;
+    JSEvent *event;
 
-    switch (d->type) {
-      case FORM_TYPE_CHECKBOX: form_toggle(cx, form, !d->ele_toggle.toggled); break;
-      case FORM_TYPE_RADIO: form_toggle(cx, form, 1); break;
-      case FORM_TYPE_SUBMIT: event_submit(cx, form); break;
-      case FORM_TYPE_RESET: LO_ResetForm(cx, form); break;
-      default: break;
+    if (d->type == FORM_TYPE_CHECKBOX) {
+	if (d->ele_toggle.toggled) was = form;
+	form_toggle(cx, form, !was);
+    } else if (d->type == FORM_TYPE_RADIO) {
+	if (d->ele_toggle.toggled) was = form;
+	/* This gives the one that was on, or else the same one. */
+	else if ((was = LO_FormRadioSet(cx, form)) == form) was = NULL;
+	form_toggle(cx, form, 1);
     }
+    event = new_event(form, EVENT_CLICK);
+    event->which = 1;
+    ET_SendEvent(cx, (LO_Element *)form, event, clicked, was);
 }
+
+static int key_allowed;
+static void key_done(MWContext *cx, LO_Element *e, int32 type, void *data, ETEventStatus status)
+{
+    key_allowed = status == EVENT_OK;
+}
+
+/* A key in a control, or elsewhere if form is NULL.  0 if a script refuses it. */
+int form_key(MWContext *cx, LO_FormElementStruct *form, int32 type, int which, int modifiers)
+{
+    JSEvent *event = new_event(form, type);
+
+    event->which = which;
+    event->modifiers = modifiers;
+    key_allowed = 1;
+    ET_SendEvent(cx, (LO_Element *)form, event, key_done, NULL);
+    script_run();
+    return key_allowed;
+}
+
+/* ---- what scripts do to a control ---- */
+
+LO_FormElementStruct *form_wanted;
+int form_wants;
+
+static void want(LO_Element *e, int what)
+{
+    if (!e || e->type != LO_FORM_ELE) return;
+    form_wanted = &e->lo_form;
+    form_wants = what;
+}
+
+/* The page around the engine has the keyboard, so ask it.  It then sends the event. */
+void FE_FocusInputElement(MWContext *cx, LO_Element *e) { want(e, FORM_FOCUS); }
+void FE_BlurInputElement(MWContext *cx, LO_Element *e) { want(e, FORM_BLUR); }
+void FE_SelectInputElement(MWContext *cx, LO_Element *e) { want(e, FORM_SELECT); }
+
+void FE_ChangeInputElement(MWContext *cx, LO_Element *e)
+{
+    LO_FormElementStruct *form = &e->lo_form;
+    LO_FormElementData *d = form->element_data;
+
+    if (!d || d->type == FORM_TYPE_HIDDEN || d->type == FORM_TYPE_KEYGEN) return;
+    if (current_text(d)) {
+	show_text(form, (char *)*current_text(d));
+	forget_change(form);
+    } else if (d->type == FORM_TYPE_RADIO) form_toggle(cx, form, d->ele_toggle.toggled);
+    else draw_again(form);
+}
+
+void FE_ClickInputElement(MWContext *cx, LO_Element *e)
+{
+    if (!e) return;
+    if (e->type == LO_FORM_ELE) { if (e->lo_form.element_data) form_click(cx, &e->lo_form); }
+    else event_click(cx, e);
+}
+
+void FE_SubmitInputElement(MWContext *cx, LO_Element *e) { if (e) event_send_form(cx, &e->lo_form); }
 
 /* Everything the page around the engine needs to put a real control on top. */
 void form_describe(LO_FormElementStruct *form, FormInfo *info)

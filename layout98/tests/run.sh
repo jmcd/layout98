@@ -11,7 +11,8 @@ for t in tests/*.html; do
     n=$(basename "$t" .html)
     ok=ok
     "$1/boxes" "$t" > "$new/$n.out" 2>&1 || ok="FAIL (boxes)"
-    "$1/render" "$t" "$new/$n.png" || ok="FAIL (render)"
+    # What it says is in the .out file already.
+    "$1/render" "$t" "$new/$n.png" 2> "$new/$n.err" || ok="FAIL (render; see $new/$n.err)"
     if [ "$ok" = ok ] && [ "$2" = update ]; then
 	cp "$new/$n.out" "$new/$n.png" tests/
     fi

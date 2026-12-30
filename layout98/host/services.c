@@ -30,12 +30,13 @@ URL_Struct *NET_CreateURLStruct(const char *url, NET_ReloadMethod reload)
     u->ref_count = 1;
     return u;
 }
-URL_Struct *NET_HoldURLStruct(URL_Struct *u) { u->ref_count++; return u; }
+URL_Struct *NET_HoldURLStruct(URL_Struct *u) { if (u) u->ref_count++; return u; }
 void NET_FreeURLStruct(URL_Struct *u)
 {
     if (!u || --u->ref_count > 0) return;
     free(u->address); free(u->referer); free(u->window_target);
     free(u->post_data); free(u->post_headers); free(u->content_type);
+    free(u->wysiwyg_url); free(u->origin_url);
     free(u);
 }
 
@@ -61,19 +62,6 @@ NET_cinfo *NET_cinfo_find_type(char *uri)
     static NET_cinfo unknown;
     unknown.is_default = TRUE;
     return &unknown;
-}
-
-/*
- * Offer an event to the page's scripts.  There are none yet, so nobody objects
- * and whatever was waiting on the answer goes ahead.
- */
-JSBool ET_SendEvent(MWContext *cx, LO_Element *e, JSEvent *event, ETClosureFunc fn, void *data)
-{
-    int32 type = event->type;
-
-    free(event);
-    if (fn) fn(cx, e, type, data, EVENT_OK);
-    return JS_TRUE;
 }
 
 /* -1: never visited. */
@@ -162,14 +150,11 @@ PRTime PR_Now(void)
     return (PRTime)tv.tv_sec * 1000000 + tv.tv_usec;
 }
 
-/* One thread, so monitors have nothing to guard. */
-PRMonitor *PR_NewNamedMonitor(const char *name) { static char m; return (PRMonitor *)&m; }
-PRThread *PR_GetCurrentThread(void) { static char t; return (PRThread *)&t; }
-
 /* ---- preferences: 1998 defaults for the ones layout reads ---- */
 int PREF_GetBoolPref(const char *name, XP_Bool *val)
 {
-    if (!strcmp(name, "browser.enable_style_sheets") ||
+    if (!strcmp(name, "javascript.enabled") ||
+	!strcmp(name, "browser.enable_style_sheets") ||
 	!strcmp(name, "browser.underline_anchors") ||
 	!strcmp(name, "general.always_load_images"))
 	*val = TRUE;
@@ -186,11 +171,9 @@ int PREF_GetCharPref(const char *name, char *buf, int *len) { return -1; }
 
 /* ---- things that are data, not functions ---- */
 void *WF_fbu;				/* no downloadable fonts */
-char js_content_type[] = "application/x-javascript";
-char js_language_name[] = "JavaScript";
 
 /* Error and message numbers, normally made from allxpstr.h. */
-int MK_OUT_OF_MEMORY = -207;
+int MK_OUT_OF_MEMORY = -207, XP_MSG_JS_CLOSE_WINDOW, XP_MSG_JS_CLOSE_WINDOW_NAME;
 int LAY_PAGEINFO_NOINFO, LAY_PAGEINFO_ACTIONURL, LAY_PAGEINFO_BACKGROUND_IMAGE,
     LAY_PAGEINFO_EMBED, LAY_PAGEINFO_ENCODING, LAY_PAGEINFO_FRAME,
     LAY_PAGEINFO_IMAGE, LAY_PAGEINFO_LAYER, LAY_PAGEINFO_METHOD;
@@ -204,6 +187,7 @@ int NET_URL_Type(const char *url)
 	{ "gopher:", GOPHER_TYPE_URL }, { "mailto:", MAILTO_TYPE_URL },
 	{ "news:", NEWS_TYPE_URL }, { "about:", ABOUT_TYPE_URL },
 	{ "javascript:", MOCHA_TYPE_URL }, { "mocha:", MOCHA_TYPE_URL },
+	{ "wysiwyg:", WYSIWYG_TYPE_URL },
 	{ "view-source:", VIEW_SOURCE_TYPE_URL } };
     size_t i;
 

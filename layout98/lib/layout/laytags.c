@@ -433,7 +433,10 @@ lo_ProcessParagraphElement(MWContext *context,
     }
   else
     {
-	  if (paragraph->implicit_end)
+	  /* layout98: not in relayout, where starting it pushed nothing.  Closing a
+	   * paragraph with a border lays it out again as a table, and that popped
+	   * the style that was still being closed. */
+	  if (paragraph->implicit_end && !in_relayout)
 		lo_pop_paragraph_from_style_stack(state, context, !paragraph->implicit_end);
 
       (*state)->in_paragraph = FALSE;

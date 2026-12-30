@@ -1,6 +1,6 @@
 // usage: node tests/interact.mjs build/wasm/web
 // Uses pages as a person would, through web/engine.js: clicks links, fills in
-// forms and submits them.  web/view.js, which connects this to a browser's own
+// forms and submits them, and sees what scripts make of it.  web/view.js, which connects this to a browser's own
 // events, is not covered.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,8 +12,12 @@ const { loadEngine, encode, decode } = await import(pathToFileURL(`${web}/engine
 const engine = await loadEngine(name => readFileSync(`${web}/${name}`));
 const SITE = "http://test/pages/";
 const size = { width: 640, height: 480 };
-const open = (html, address = `${SITE}test.html`) => engine(encode(html), { ...size, address });
-const sample = name => engine(readFileSync(`${web}/pages/${name}`), { ...size, address: SITE + name });
+// What scripts ask, and the answers they get: OK, or the text already there, unless
+// told otherwise.
+let asked = [], answer = usual => usual;
+const ask = (kind, text, usual) => { asked.push(`${kind}: ${text}`); return answer(usual); };
+const open = (html, address = `${SITE}test.html`) => engine(encode(html), { ...size, address, ask });
+const sample = name => engine(readFileSync(`${web}/pages/${name}`), { ...size, address: SITE + name, ask });
 
 // A point on the link to an address, found by moving the mouse over the page.
 function find(page, address) {
@@ -37,6 +41,8 @@ function has(page, { x, y, width, height }, colour) {
 }
 const named = (page, name) => page.controls().findIndex(control => control.name === name);
 const button = (page, text) => page.controls().findIndex(control => control.text === text);
+const value = (page, name) => page.controls()[named(page, name)].text;
+const sleep = ms => new Promise(done => setTimeout(done, ms));
 const body = request => decode(request.body);
 
 const tests = {
@@ -174,9 +180,296 @@ const tests = {
     assert.equal(request.isForm, true);
     assert.match(request.address, /^http:\/\/test\/pages\/go\?t=aaaa\+bbbb%0D%0Acccc&(\w*\.)?x=\d+&(\w*\.)?y=\d+$/);
   },
+
+  async "document.write, and scripts that run while a page loads"() {
+    const page = await sample("scripts.html");
+    assert.deepEqual(page.messages, []);
+    assert.equal(value(page, "time"), "1", "onLoad ran");
+    const written = await open(`<BODY BGCOLOR=WHITE><SCRIPT>
+document.write("<TABLE BGCOLOR=RED WIDTH=100 HEIGHT=50><TR><TD><SCRIPT>document.write('nested')<\\/SCRIPT></TABLE>");
+</SCRIPT><NOSCRIPT><A HREF="no.html">no scripts</A></NOSCRIPT>`);
+    assert.deepEqual(written.messages, []);
+    assert.equal(pixel(written, 100, 30), "255,0,0");
+    assert.throws(() => find(written, `${SITE}no.html`), "NOSCRIPT is hidden");
+  },
+
+  async "onClick on a button, which a script changes"() {
+    const page = await sample("scripts.html"), i = button(page, "Press me several times");
+    page.changed();
+    page.click(i);
+    assert.equal(page.controls()[i].text, "Pressed 1 time");
+    assert.ok(page.changed().height < 60, "only the button is painted again");
+    page.click(i);
+    assert.equal(page.controls()[i].text, "Pressed 2 times");
+  },
+
+  async "onMouseOver and onMouseOut set the status line"() {
+    const page = await sample("scripts.html");
+    const [x, y] = find(page, `${SITE}index.html`);
+    assert.equal(page.status, "The script says hello");
+    page.move(x + 1, y);
+    assert.equal(page.status, "The script says hello");
+    page.move(0, 0);
+    assert.equal(page.status, "");
+    const plain = await open(`<A HREF="a.html">plain</A>
+<SCRIPT>defaultStatus = "usual"; document.onmouseover = null</SCRIPT>`);
+    assert.equal(plain.status, "usual");
+    find(plain, `${SITE}a.html`);
+    assert.equal(plain.status, `${SITE}a.html`, "without a script, the address");
+    plain.move(500, 400);
+    assert.equal(plain.status, "usual");
+  },
+
+  async "onClick on a link can refuse, or change where it goes"() {
+    const page = await open(`<A HREF="no.html" onClick="return false">no</A><BR>
+<A HREF="old.html" onClick="this.href = 'new.html'">new</A><BR>
+<A HREF="javascript:document.f.t.value = 'ran'; void 0">run</A><BR>
+<A HREF="yes.html" onClick="return confirm('Sure?')">ask</A><FORM NAME=f><INPUT NAME=t></FORM>`);
+    assert.equal(click(page, `${SITE}no.html`), null);
+    assert.equal(click(page, `${SITE}old.html`).address, `${SITE}new.html`);
+    assert.equal(click(page, "javascript:document.f.t.value = 'ran'; void 0"), null);
+    assert.equal(value(page, "t"), "ran");
+    answer = () => null;
+    assert.equal(click(page, `${SITE}yes.html`), null);
+    answer = usual => usual;
+    assert.equal(click(page, `${SITE}yes.html`).address, `${SITE}yes.html`);
+    assert.deepEqual(asked, ["confirm: Sure?", "confirm: Sure?"]);
+  },
+
+  async "onSubmit checks a form, and can cancel"() {
+    const page = await sample("scripts.html"), email = named(page, "email");
+    page.submit(email);
+    assert.equal(page.request(), null);
+    assert.deepEqual(page.wanted(), { control: email, what: "select" });
+    assert.equal(page.wanted(), null, "once");
+    page.type(email, "ada@example.com");
+    answer = () => null;
+    page.click(button(page, "Subscribe"));
+    assert.equal(page.request(), null);
+    answer = usual => usual;
+    page.click(button(page, "Subscribe"));
+    const request = page.request();
+    assert.equal(request.address, "http://test/cgi-bin/subscribe");
+    assert.equal(body(request), "email=ada@example.com");
+    assert.deepEqual(asked, ["alert: That is not an e-mail address: nobody",
+      "confirm: Send it to ada@example.com?", "confirm: Send it to ada@example.com?"]);
+  },
+
+  async "scripts read a form and change it"() {
+    const page = await sample("scripts.html"), total = () => value(page, "total");
+    page.type(named(page, "disks"), "12");
+    assert.equal(total(), "$3", "onChange waits");
+    page.blur(named(page, "disks"));
+    assert.equal(total(), "$12");
+    page.choose(named(page, "size"), 0, false);
+    page.choose(named(page, "size"), 1, true);
+    page.chosen(named(page, "size"));
+    assert.equal(total(), "$60");
+    page.click(named(page, "rush"));
+    assert.equal(total(), "$120");
+    page.click(named(page, "rush"));
+    assert.equal(total(), "$60");
+
+    const all = await open(`<FORM NAME=f><INPUT NAME=t VALUE=a><TEXTAREA NAME=a>b</TEXTAREA>
+<INPUT TYPE=CHECKBOX NAME=c><INPUT TYPE=RADIO NAME=r CHECKED><INPUT TYPE=RADIO NAME=r>
+<SELECT NAME=s><OPTION>one<OPTION>two</SELECT><INPUT TYPE=HIDDEN NAME=h VALUE=0>
+<INPUT TYPE=BUTTON VALUE=Go onClick="var f = this.form; f.t.value += '1'; f.a.value = 'x\\ny';
+f.c.checked = true; f.r[1].checked = true; f.s.options[2] = new Option('three', 3, false, true); f.h.value = 'hid'">
+<INPUT TYPE=RESET><INPUT TYPE=SUBMIT></FORM>`);
+    all.type(named(all, "t"), "typed");
+    const version = all.controlsVersion;
+    all.click(button(all, "Go"));
+    assert.equal(value(all, "t"), "typed1");
+    assert.equal(value(all, "a").replace(/\r/g, ""), "x\ny");
+    const controls = all.controls();
+    assert.deepEqual(controls.filter(c => c.type === "radio").map(c => c.on), [0, 1]);
+    assert.equal(controls[named(all, "c")].on, 1);
+    assert.deepEqual(controls[named(all, "s")].options.map(o => o.text + +o.on), ["one0", "two0", "three1"]);
+    assert.notEqual(all.controlsVersion, version);
+    all.click(all.controls().findIndex(c => c.type === "submit"));
+    assert.equal(new URL(all.request().address).search, "?t=typed1&a=x%0D%0Ay&c=on&r=on&s=3&h=hid");
+  },
+
+  async "a checkbox or radio button springs back if onClick refuses"() {
+    const page = await open(`<FORM><INPUT TYPE=CHECKBOX onClick="return false">
+<INPUT TYPE=RADIO NAME=r CHECKED><INPUT TYPE=RADIO NAME=r onClick="return false"></FORM>`);
+    page.click(0);
+    page.click(2);
+    assert.deepEqual(page.controls().map(c => c.on), [0, 1, 0]);
+  },
+
+  async "onFocus, onBlur, onReset, onSelect and keys"() {
+    const page = await open(`<FORM NAME=f onReset="return confirm('Reset?')"><INPUT NAME=log SIZE=50>
+<INPUT NAME=t onFocus="add('focus')" onBlur="add('blur')" onChange="add('change')" onSelect="add('select')"
+onKeyDown="add('down' + event.which); return event.which != 120" onKeyPress="add('press')" onKeyUp="add('up')">
+<INPUT TYPE=RESET></FORM><SCRIPT>function add(s) { document.f.log.value += s + " "; }
+document.captureEvents(Event.KEYPRESS);
+document.onkeypress = function (e) { if (e.which == 63) add("help" + (e.modifiers & Event.SHIFT_MASK)); return routeEvent(e); }</SCRIPT>`);
+    const t = named(page, "t"), code = c => c.charCodeAt(0);
+    page.focus(t);
+    assert.equal(page.key(t, "down", code("a")) && page.key(t, "press", code("a")), true);
+    page.type(t, "a");
+    page.key(t, "up", code("a"));
+    assert.equal(page.key(t, "down", code("x")), false);
+    page.selected(t);
+    page.blur(t);
+    page.key(-1, "press", code("?"), 4);
+    assert.equal(value(page, "log"), "focus down97 press up down120 select change blur help4 ");
+    answer = () => null;
+    page.click(2);
+    assert.equal(value(page, "t"), "a");
+    answer = usual => usual;
+    page.click(2);
+    assert.equal(value(page, "t"), "");
+  },
+
+  async "setTimeout and setInterval keep real time"() {
+    const page = await open(`<FORM NAME=f><INPUT NAME=t VALUE=0></FORM><SCRIPT>
+var n = 0, id = setInterval("document.f.t.value = ++n; if (n == 3) clearInterval(id)", 40);
+var dropped = setTimeout("alert('dropped')", 50); clearTimeout(dropped);</SCRIPT>`);
+    page.changed();
+    let wait = page.timers();
+    assert.ok(wait > 0 && wait <= 40, `${wait}`);
+    assert.equal(value(page, "t"), "0");
+    const from = performance.now();
+    while (wait >= 0) { await sleep(wait); wait = page.timers(); }
+    assert.ok(performance.now() - from > 80);
+    assert.equal(value(page, "t"), "3");
+    assert.ok(page.changed().height < 60);
+    assert.deepEqual(asked, []);
+  },
+
+  async "dialogs"() {
+    answer = usual => usual === "Bob" ? "Zoé" : null;
+    const page = await open(`<FORM NAME=f><INPUT NAME=t></FORM>
+<SCRIPT>document.f.t.value = prompt("Name?", "Bob") + confirm("Sure?") + prompt("Again?", "");</SCRIPT>`);
+    assert.equal(value(page, "t"), "Zoéfalsenull");
+    assert.deepEqual(asked, ["prompt: Name?", "confirm: Sure?", "prompt: Again?"]);
+  },
+
+  async "scripts load pages, go back, and scroll"() {
+    const page = await open(`<FORM><INPUT TYPE=BUTTON VALUE=a onClick="location.href = 'next.html'">
+<INPUT TYPE=BUTTON VALUE=b onClick="history.back()"><INPUT TYPE=BUTTON VALUE=c onClick="history.go(-2)">
+<INPUT TYPE=BUTTON VALUE=d onClick="scrollTo(0, 300)"><INPUT TYPE=BUTTON VALUE=e onClick="scrollBy(5, 10)">
+<INPUT TYPE=BUTTON VALUE=f onClick="window.open('new.html', 'other')">
+<INPUT TYPE=BUTTON VALUE=h onClick="location.replace('next.html')">
+<INPUT TYPE=BUTTON VALUE=g onClick="this.form.submit()"></FORM><SPACER TYPE=VERTICAL SIZE=2000>`);
+    const press = text => page.click(button(page, text));
+    press("a");
+    const next = page.request();
+    assert.deepEqual([next.address, next.replaces], [`${SITE}next.html`, false]);
+    press("h");
+    assert.equal(page.request().replaces, true);
+    press("b");
+    assert.equal(page.go(), -1);
+    assert.equal(page.go(), 0);
+    press("c");
+    assert.equal(page.go(), -2);
+    assert.equal(page.scrollTo(), null);
+    press("d");
+    assert.deepEqual(page.scrollTo(), { x: 0, y: 300 });
+    page.scrolled(0, 400);
+    press("e");
+    assert.deepEqual(page.scrollTo(), { x: 5, y: 410 });
+    press("d");
+    page.scrolled(0, 7);
+    assert.deepEqual(page.scrollTo(), { x: 0, y: 300 }, "not yet done, so not forgotten");
+    press("f");
+    const { address, target } = page.request();
+    assert.deepEqual({ address, target }, { address: `${SITE}new.html`, target: "other" });
+    press("g");
+    assert.equal(page.request().isForm, true);
+    assert.deepEqual(page.messages, []);
+  },
+
+  async "a script replaces the document"() {
+    const page = await open(`<TITLE>Old</TITLE><FORM><INPUT TYPE=BUTTON VALUE=Go onClick="fill()"></FORM>
+<SCRIPT>function fill() { document.open(); document.write("<TITLE>New</TITLE><BODY BGCOLOR=RED>",
+"<A HREF=a.html>a</A><SPACER TYPE=VERTICAL SIZE=2000><FORM NAME=g><INPUT NAME=n VALUE=v></FORM>"); document.close(); }</SCRIPT>`);
+    const { height } = page, version = page.controlsVersion;
+    page.changed();
+    page.click(0);
+    assert.deepEqual(page.messages, []);
+    assert.equal(page.title, "New");
+    assert.ok(page.height > height + 1000);
+    assert.notEqual(page.controlsVersion, version);
+    assert.equal(value(page, "n"), "v");
+    assert.deepEqual(page.changed(), { x: 0, y: 0, width: page.width, height: page.height });
+    assert.equal(pixel(page, 600, 300), "255,0,0");
+    assert.equal(click(page, `${SITE}a.html`).address, `${SITE}a.html`);
+  },
+
+  async "scripts move, hide and rewrite layers"() {
+    const page = await open(`<BODY BGCOLOR=WHITE><LAYER NAME=box LEFT=10 TOP=10 WIDTH=50 HEIGHT=50 BGCOLOR=RED></LAYER>
+<LAYER TOP=200><FORM><INPUT TYPE=BUTTON VALUE=Move onClick="window.document.box.moveTo(300, 10)">
+<INPUT TYPE=BUTTON VALUE=Hide onClick="window.document.box.visibility = 'hide'"></FORM></LAYER>`);
+    const press = text => page.click(button(page, text));
+    assert.equal(pixel(page, 30, 30), "255,0,0");
+    press("Move");
+    assert.equal(pixel(page, 30, 30), "255,255,255");
+    assert.equal(pixel(page, 320, 30), "255,0,0");
+    press("Hide");
+    assert.equal(pixel(page, 320, 30), "255,255,255");
+    assert.deepEqual(page.messages, []);
+  },
+
+  async "a script makes a layer, and writes in one"() {
+    const page = await open(`<BODY BGCOLOR=WHITE onLoad="make()"><LAYER NAME=old TOP=100 WIDTH=100>old</LAYER><SCRIPT>
+function make() {
+  var made = new Layer(100);
+  made.document.write("<TABLE BGCOLOR=RED WIDTH=80 HEIGHT=40><TR><TD>made</TABLE>");
+  made.document.close();
+  made.moveTo(300, 10);
+  made.visibility = "show";
+  var old = document.old.document;
+  old.write("<A HREF=new.html>new</A>");
+  old.close();
+}</SCRIPT>`);
+    assert.deepEqual(page.messages, []);
+    assert.ok(has(page, { x: 300, y: 10, width: 60, height: 30 }, "255,0,0"));
+    assert.ok(find(page, `${SITE}new.html`)[1] >= 100);
+  },
+
+  async "a javascript: address with a value replaces the document"() {
+    const page = await open(`<A HREF="javascript:'<TITLE>Made</TITLE><H1>made</H1>'">go</A>`);
+    assert.equal(click(page, "javascript:'<TITLE>Made</TITLE><H1>made</H1>'"), null);
+    assert.equal(page.title, "Made");
+  },
+
+  async "blinking text blinks"() {
+    const page = await open("<BODY BGCOLOR=WHITE TEXT=BLACK><H1><BLINK>Blink</BLINK></H1>");
+    const seen = new Set();
+    for (let i = 0; i < 4; i++) {
+      seen.add(has(page, { x: 8, y: 8, width: 80, height: 40 }, "0,0,0"));
+      await sleep(Math.max(0, page.timers()));
+      page.timers();
+    }
+    assert.equal(seen.size, 2);
+  },
+
+  async "style sheets in CSS and JavaScript"() {
+    for (const [name, back, note] of [["styles.html", "255,255,240", "255,255,153"],
+      ["jsstyles.html", "240,240,255", "204,255,204"]]) {
+      const page = await sample(name);
+      assert.deepEqual(page.messages, []);
+      assert.equal(pixel(page, 600, 460), back);
+      assert.ok(has(page, { x: 40, y: 120, width: 400, height: 140 }, note));
+    }
+  },
+
+  async "a script's mistake is reported, and the page goes on"() {
+    const page = await open(`<SCRIPT>missing.thing = 1</SCRIPT><A HREF="a.html">after</A>
+<FORM><INPUT TYPE=BUTTON VALUE=Go onClick="nor.that()"></FORM><SCRIPT>if (</SCRIPT>`);
+    assert.match(page.messages.splice(0).join("\n"), /missing is not defined[^]*syntax error/);
+    find(page, `${SITE}a.html`);
+    page.click(0);
+    assert.match(page.messages.join("\n"), /nor is not defined/);
+  },
 };
 
 for (const [name, test] of Object.entries(tests)) {
+  asked = [];
+  answer = usual => usual;
   try {
     await test();
     console.log(`ok ${name}`);

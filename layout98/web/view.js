@@ -5,6 +5,10 @@
 // value of every form control and draws it; an invisible HTML control over each
 // one gives it the keyboard, focus, selection, clipboard and accessibility.
 // Only a text field being edited shows its HTML control.
+//
+// Any action can run scripts, which can change anything, so every action ends by
+// bringing all of this into line with the page again.
+import { throughEngine } from "./engine.js";
 
 const RING = 2, WELL = 4, MARGIN = 5;		// RING, RING + SHADOW, TEXT_MARGIN in host/form.c
 const LABEL = 2, BAR = 15, ARROW = 14, SLIDER = 6;
@@ -14,13 +18,19 @@ export class View {
   #box = document.createElement("div");
   #context = this.#canvas.getContext("2d");
   #inputs = [];		// the HTML control over each of the page's
+  #version;		// the page.controlsVersion they are for
+  #link = null;		// under the mouse
+  #busy = false;
+  #waiting = [];	// actions that came up during another
+  #timer;
 
-  // onRequest gets a Page.request(), onLink a link's address or null, and
-  // onError an Error, after which the page no longer responds.
-  constructor(pane, { onRequest, onLink, onError }) {
+  // onRequest gets a Page.request(), onGo how far to go in the history, and
+  // onError an Error, after which the page no longer responds.  onUpdate is
+  // called after each action: the title, size, status or messages may differ.
+  constructor(pane, { onRequest, onGo, onUpdate, onError }) {
     this.pane = pane;
     this.page = null;
-    this.on = { request: onRequest, link: onLink, error: onError };
+    this.on = { request: onRequest, go: onGo, update: onUpdate, error: onError };
     this.#box.className = "page";
     this.#canvas.setAttribute("role", "img");
     this.#box.append(this.#canvas);
@@ -28,53 +38,107 @@ export class View {
     this.#listen();
   }
 
+  // Follow with start(), once the pane is scrolled to where it should be.
   show(page) {
     const focused = this.#inputs.findIndex(input => input.main === document.activeElement);
+    clearTimeout(this.#timer);
     this.page = page;
-    this.#canvas.width = page.width;
-    this.#canvas.height = page.height;
-    this.#box.style.width = `${page.width}px`;
-    this.#canvas.setAttribute("aria-label", page.title || "Untitled page");
+    this.#waiting = [];
+    this.#link = null;
     this.#canvas.style.cursor = "";
-    this.on.link(null);
-    this.#inputs.forEach(input => input.box.remove());
-    this.#inputs = page.controls().map((control, i) => this.#place(control, i));
-    this.#inputs.forEach(({ box }) => this.#box.append(box));
-    this.#sync();
+    this.#rebuild(-1);
     this.paint();
     return focused;
   }
 
+  // Do what scripts asked for while the page was opening, and start its timers.
+  start() { this.#do(() => {}); }
+
   focus(i) { this.#inputs[i]?.main.focus({ preventScroll: true }); }
 
+  // The page has other controls now, or they have moved.
+  #rebuild(focused = this.#inputs.findIndex(input => input.main === document.activeElement)) {
+    const old = this.#inputs;
+    const chosen = focused >= 0 && selection(old[focused].main);
+    old.forEach(input => { input.gone = true; });
+    old.forEach(input => input.box.remove());
+    this.#version = this.page.controlsVersion;
+    this.#inputs = this.page.controls().map((control, i) => this.#place(control, i));
+    this.#inputs.forEach(({ box }) => this.#box.append(box));
+    this.#sync();
+    this.restoreScroll();
+    const now = this.#inputs[focused];
+    if (now?.main.type !== old[focused]?.main.type || !now) return;
+    now.focused = true;	// scripts have heard of it
+    this.focus(focused);
+    if (chosen) now.main.setSelectionRange(...chosen);
+  }
+
   paint() {
-    const { page } = this, dirty = page.changed();
+    const { page } = this, canvas = this.#canvas;
+    const { width, height } = page;
+    if (canvas.width !== width || canvas.height !== height || !this.#box.style.width) {
+      canvas.width = width;
+      canvas.height = height;
+      this.#box.style.width = `${width}px`;
+    }
+    const dirty = page.changed();
     if (!dirty) return;
-    this.#context.putImageData(new ImageData(page.pixels, page.width, page.height), 0, 0,
+    canvas.setAttribute("aria-label", page.title || "Untitled page");
+    this.#context.putImageData(new ImageData(page.pixels, width, height), 0, 0,
       dirty.x, dirty.y, dirty.width, dirty.height);
   }
 
-  // Do something to the page, then show what came of it.
+  // Do something to the page, then show what came of it.  Moving the focus and
+  // alert boxes can cause events in the middle of this; those wait their turn.
   #do(action) {
-    const { page } = this;
-    if (!page) return;
+    if (!this.page) return;
+    this.#waiting.push(action);
+    if (this.#busy) return;
+    this.#busy = true;
     try {
-      action(page);
-      this.paint();
-      const request = page.request();
-      if (request) this.on.request(request);
+      for (let next; this.page && (next = this.#waiting.shift());) this.#act(next);
     } catch (error) {
       this.page = null;
+      this.#waiting = [];
+      clearTimeout(this.#timer);
       this.on.error(error);
+    } finally {
+      this.#busy = false;
     }
+  }
+
+  #act(action) {
+    const { page, pane } = this;
+    page.scrolled(pane.scrollLeft, pane.scrollTop);
+    action(page);
+    const wait = page.timers();
+    clearTimeout(this.#timer);
+    if (wait >= 0) this.#timer = setTimeout(() => this.start(), Math.min(wait, 0x7fffffff));
+    this.paint();
+    if (page.controlsVersion !== this.#version) this.#rebuild();
+    else this.#sync();
+
+    const wanted = page.wanted(), input = this.#inputs[wanted?.control];
+    if (input && wanted.what === "focus") this.focus(wanted.control);
+    if (input && wanted.what === "blur") input.main.blur();
+    if (input && wanted.what === "select" && selection(input.main)) {
+      input.selecting = true;		// by the script, which knows
+      input.main.select();
+    }
+    const at = page.scrollTo();
+    if (at) pane.scrollTo(at.x, at.y);
+    this.on.update(page, this.#link);
+    const request = page.request(), distance = page.go();
+    if (request) this.on.request(request);
+    else if (distance) this.on.go(distance);
   }
 
   #listen() {
     const canvas = this.#canvas;
     const mouse = (type, event, x = event.offsetX, y = event.offsetY) => this.#do(page => {
-      const link = page[type](Math.floor(x), Math.floor(y));
-      canvas.style.cursor = link === null ? "" : "pointer";
-      this.on.link(link);
+      this.#link = page[type](Math.floor(x), Math.floor(y));
+      canvas.style.cursor = this.#link === null ? "" : "pointer";
     });
     canvas.addEventListener("pointermove", event => mouse("move", event));
     canvas.addEventListener("pointerdown", event => {
@@ -88,6 +152,19 @@ export class View {
     // Off the page, where letting go follows nothing.
     canvas.addEventListener("pointercancel", event => mouse("release", event, -1, -1));
     canvas.addEventListener("pointerleave", event => mouse("move", event, -1, -1));
+
+    // Before the control itself, which then ignores a key that a script refused.
+    const key = (event, ...ways) => {
+      const which = event.key.length === 1 ? throughEngine(event.key).charCodeAt(0) : KEYS[event.key];
+      if (!which || event.isComposing) return;
+      const modifiers = event.altKey | event.ctrlKey << 1 | event.shiftKey << 2 | event.metaKey << 3;
+      const i = this.#inputs.findIndex(({ box }) => box.contains(event.target));
+      this.#do(page => {
+        if (!ways.every(way => page.key(i, way, which, modifiers))) event.preventDefault();
+      });
+    };
+    this.pane.addEventListener("keydown", event => key(event, "down", "press"), true);
+    this.pane.addEventListener("keyup", event => key(event, "up"), true);
   }
 
   // The HTML control for a control: { box, main, control, update }.
@@ -113,7 +190,7 @@ export class View {
         if (control.max > 0) text.maxLength = control.max;
         this.#editable(input, i, width - (control.browse && control.browse + MARGIN), height);
         text.addEventListener("keydown", event => {
-          if (event.key === "Enter" && !event.isComposing && control.submits)
+          if (event.key === "Enter" && !event.isComposing && !event.defaultPrevented && control.submits)
             this.#do(page => page.submit(i));
         });
         if (control.type === "file") {
@@ -127,7 +204,6 @@ export class View {
             const bytes = new Uint8Array(await chosen.arrayBuffer());
             if (page !== this.page) return;
             this.#do(() => page.attach(i, chosen.name, bytes));
-            this.#sync();
           });
         }
         break;
@@ -154,10 +230,13 @@ export class View {
           select.add(item);
         });
         input.update = now => now.options.forEach((option, k) => {
-          if (select.options[k].selected !== option.on) select.options[k].selected = option.on;
+          const item = select.options[k];
+          if (item.text !== option.text) item.text = option.text;
+          if (item.selected !== option.on) item.selected = option.on;
         });
         select.addEventListener("change", () => this.#do(page => {
           [...select.options].forEach((option, k) => page.choose(i, k, option.selected));
+          page.chosen(i);
         }));
         if (!list) {
           place(select, 0, 0, width, height);
@@ -177,24 +256,30 @@ export class View {
         toggle.name = `${control.layer}/${control.form}/${control.name || `#${i}`}`;
         place(toggle, 0, 0, width, height);
         input.update = now => { toggle.checked = !!now.on; };
-        toggle.addEventListener("change", () => {
-          this.#do(page => page.click(i));
-          this.#sync();
-        });
+        toggle.addEventListener("click", () => this.#do(page => page.click(i)));
         break;
       }
       default: {
         const button = input.main = add("button", { type: "button", textContent: control.text });
         place(button, 0, 0, width, height);
         this.#pushable(button, i);
-        button.addEventListener("click", () => {
-          this.#do(page => page.click(i));
-          this.#sync();		// it may have been a reset
-        });
+        input.update = now => { if (button.textContent !== now.text) button.textContent = now.text; };
+        button.addEventListener("click", () => this.#do(page => page.click(i)));
       }
     }
     if (control.name && input.main.tagName !== "BUTTON")
       input.main.setAttribute("aria-label", control.name);
+    // The whole browser losing the focus is not the control losing it.
+    input.main.addEventListener("focus", () => {
+      if (input.focused) return;
+      input.focused = true;
+      this.#do(page => page.focus(i));
+    });
+    input.main.addEventListener("blur", () => {
+      if (input.gone || document.activeElement === input.main) return;
+      input.focused = false;
+      this.#do(page => page.blur(i));
+    });
     return input;
   }
 
@@ -209,13 +294,20 @@ export class View {
       lineHeight: `${control.line}px`,
       letterSpacing: `${control.advance - control.fontPx * 1229 / 2048}px`,
     });
+    // While typing, leave alone what differs only by characters that the engine
+    // does not have: they may be the start of one that it has.
     input.update = now => {
       const text = now.text.replace(/\r\n?/g, "\n");
-      if (main.value !== text) main.value = text;
+      if (main.value !== text && (!input.focused || throughEngine(main.value) !== text)) main.value = text;
     };
-    main.addEventListener("input", () => this.#do(page => page.type(i, main.value)));
-    // Show what the engine made of characters it does not have.
-    main.addEventListener("blur", () => this.#sync());
+    main.addEventListener("input", () => {
+      const { value } = main;
+      this.#do(page => page.type(i, value));
+    });
+    main.addEventListener("select", () => {
+      if (input.selecting) input.selecting = false;
+      else this.#do(page => page.selected(i));
+    });
   }
 
   // Tell the engine how far a list or text area is scrolled, in lines and columns.
@@ -273,13 +365,19 @@ export class View {
 
   // Bring the HTML controls into line with the engine's.
   #sync() {
-    if (!this.page) return;
     const now = this.page.controls();
     this.#inputs.forEach((input, i) => { if (now[i]) input.update(now[i]); });
   }
 
   // Scroll lists and text areas to where the page has them, once they are shown.
   restoreScroll() { this.#inputs.forEach(input => input.restore?.()); }
+}
+
+const KEYS = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Delete: 127 };
+
+// The selected part of a text control, or null for any other.
+function selection({ selectionStart, selectionEnd }) {
+  return Number.isInteger(selectionStart) ? [selectionStart, selectionEnd] : null;
 }
 
 function place(element, x, y, width, height) {

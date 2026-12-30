@@ -191,7 +191,7 @@ is_valid_jsss_prop(char *prop)
 			if(!strcasecomp(prop, "zIndex"))
 				return TRUE;
 		default:
-			XP_ASSERT(0);
+			/* layout98: no assertion; inside "with (tags.H1)" any name is tried */
 			break;
 	}
 

@@ -1,5 +1,4 @@
-title "Style sheets"  window 640  document 142x122
-text      x=8    y=8    w=67   h=30   26px bold "Large"
-text      x=8    y=57   w=126  h=19   16px "Indented paragraph."
-text      x=8    y=95   w=61   h=19   16px "Big class."
-text      x=69   y=95   w=4    h=19   16px " "
+title "Style sheets"  window 640  document 192x169
+text      x=8    y=8    w=137  h=60   53px bold "Large"
+text      x=58   y=87   w=126  h=19   16px "Indented paragraph."
+text      x=58   y=125  w=125  h=36   32px "Big class."

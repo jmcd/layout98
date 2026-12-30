@@ -3761,14 +3761,10 @@ lo_RelayoutCell(MWContext *context, lo_DocState *state,
 
 	state->top_state->force_reload = save_force;
 
-	/* pop the style stack once to get rid of the extra dummy tag
-	 * that we added to the stack to force styles on the begin
-	 * subdoc in relayout
+	/* layout98: this popped "the extra dummy tag that we added to the
+	 * [style] stack", but relayout no longer adds one, so it popped the
+	 * style of a tag that was still open.
 	 */
-	if (relayout == FALSE)
-	{
-		LO_PopStyleTagByIndex(context, &state, P_TABLE_DATA, 0);
-	}
 
 	return(cell_ele);
 }

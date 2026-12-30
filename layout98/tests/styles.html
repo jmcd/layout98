@@ -1,0 +1,18 @@
+<HTML><HEAD><TITLE>Style sheets of both kinds</TITLE>
+<STYLE TYPE="text/css">
+<!-- /* a paragraph with a border is laid out as a table */
+.box { border-style: solid; border-width: 2px; border-color: #009900; background-color: #CCFFCC; padding: 6px }
+UL EM { color: blue } #one { text-align: right } BODY { background-color: white }
+-->
+</STYLE>
+<STYLE TYPE="text/javascript">
+with (tags.H3) { color = "#CC0000"; fontSize = 6 * 3 + "pt"; }
+document.classes.loud.all.textTransform = "uppercase";
+</STYLE></HEAD><BODY>
+<H3>Red heading</H3>
+<P CLASS=box>In a green box
+<P>after it
+<TABLE BORDER=1><TR><TD><P CLASS=box>A box in a cell<TD><EM>not blue</EM></TABLE>
+<UL><LI>An <EM>EM</EM> in blue</UL>
+<P ID=one>on the right <SPAN CLASS=loud>loud</SPAN> <B STYLE="color = 'green'">green</B>
+</BODY></HTML>

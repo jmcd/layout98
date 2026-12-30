@@ -378,6 +378,7 @@ void draw_forget(void *what)
 	    *p = w->next;
 	    free(w);
 	} else p = &w->next;
+    if (form_wanted == what || (form_wanted && form_wanted->element_data == what)) form_wanted = NULL;
 }
 
 static void DisplayFormElement(MWContext *cx, int where, LO_FormElementStruct *form)
@@ -471,7 +472,6 @@ int draw_page(MWContext *cx, int w, int h)
     int i;
 
     if (!canvas_resize(w, h)) return 0;
-    while (cx->blink_hidden) host_run_timers(1);
     CL_ResizeCompositorWindow(cx->compositor, w, h);
     all.left = all.top = 0; all.right = w; all.bottom = h;
     /*
@@ -489,6 +489,17 @@ int draw_page(MWContext *cx, int w, int h)
     for (p = widgets; p; p = p->next) draw_widget(p);
     changed = all;
     return 1;
+}
+
+/*
+ * Bring the canvas up to date with what a script or timer did to layers, such
+ * as moving one or hiding blinking text.  As above, painting can make more.
+ */
+void draw_update(MWContext *cx)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) CL_CompositeNow(cx->compositor);
 }
 
 /* A control's state changed. */

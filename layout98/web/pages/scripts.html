@@ -1,0 +1,77 @@
+<HTML><HEAD><TITLE>Scripts</TITLE>
+<SCRIPT LANGUAGE="JavaScript">
+<!-- hide from old browsers
+var presses = 0, seconds = 0;
+
+function press(button) {
+  presses++;
+  button.value = "Pressed " + presses + (presses == 1 ? " time" : " times");
+}
+
+function price(form) {
+  var disks = parseInt(form.disks.value, 10);
+  if (isNaN(disks)) disks = 0;
+  var each = form.size[form.size.selectedIndex].value;
+  var sum = disks * each * (form.rush.checked ? 2 : 1);
+  form.total.value = "$" + sum;
+}
+
+function check(form) {
+  if (form.email.value.indexOf("@") < 0) {
+    alert("That is not an e-mail address: " + form.email.value);
+    form.email.focus();
+    form.email.select();
+    return false;
+  }
+  return confirm("Send it to " + form.email.value + "?");
+}
+
+function tick() {
+  seconds++;
+  document.clock.time.value = seconds;
+  setTimeout("tick()", 1000);
+}
+// -->
+</SCRIPT></HEAD>
+<BODY BGCOLOR="#FFFFFF" LINK="#0000EE" onLoad="tick()">
+<H1>Scripts</H1>
+
+<H3>document.write</H3>
+<TABLE BORDER=1 CELLPADDING=3>
+<SCRIPT LANGUAGE="JavaScript">
+document.write("<TR BGCOLOR=#CCCCFF><TH>n<TH>n squared<TH>n cubed");
+for (var n = 1; n <= 4; n++)
+  document.write("<TR ALIGN=RIGHT><TD>", n, "<TD>", n * n, "<TD>", n * n * n);
+</SCRIPT>
+</TABLE>
+<SCRIPT LANGUAGE="JavaScript">
+document.write("<P>This is <B>" + navigator.appName + " " + navigator.appVersion + "</B>");
+</SCRIPT>
+<NOSCRIPT><P>Your browser does not run scripts.</NOSCRIPT>
+
+<H3>onClick and onMouseOver</H3>
+<FORM><INPUT TYPE=BUTTON VALUE="Press me several times" onClick="press(this)"></FORM>
+<P><A HREF="index.html" onMouseOver="window.status = 'The script says hello'; return true"
+onMouseOut="window.status = ''">Point at this link</A> and look at the bottom of the window.
+<A HREF="index.html" onClick="return confirm('Really leave?')">This one</A> asks first, and
+<A HREF="javascript:alert(document.links.length + ' links')">this one</A> counts the links.
+
+<H3>A script fills in a form</H3>
+<FORM NAME=order onSubmit="return false">
+<INPUT NAME=disks SIZE=4 VALUE=3 onChange="price(this.form)">
+<SELECT NAME=size onChange="price(this.form)"><OPTION VALUE=1>floppy disks<OPTION VALUE=5>CD-ROMs</SELECT>
+<INPUT TYPE=CHECKBOX NAME=rush onClick="price(this.form)"> in a hurry
+come to <INPUT NAME=total SIZE=8 VALUE="$3" onFocus="this.blur()">
+</FORM>
+
+<H3>setTimeout</H3>
+<FORM NAME=clock>Seconds on this page: <INPUT NAME=time SIZE=5 VALUE=0></FORM>
+
+<H3>onSubmit</H3>
+<FORM NAME=mail ACTION="/cgi-bin/subscribe" METHOD=POST onSubmit="return check(this)">
+Your e-mail address: <INPUT NAME=email SIZE=30 VALUE=nobody>
+<INPUT TYPE=SUBMIT VALUE="Subscribe">
+</FORM>
+<P><A HREF="styles.html">Style sheets</A> |
+<A HREF="index.html">Back to the start</A>
+</BODY></HTML>

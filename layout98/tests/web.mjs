@@ -50,7 +50,7 @@ for (const name of pages) {
   const address = `file:tests/${name}`;		// as render has it: frames show theirs
   let wrong;
   try {
-    const got = await open(readFileSync(`tests/${name}`), { width: 640, height: 480, address });
+    const got = await open(readFileSync(`tests/${name}`), { width: 640, height: 480, address, ask: (kind, text, usual) => usual });
     wrong = compare(got, readPng(`tests/${name.replace(/html$/, "png")}`));
   } catch (error) {
     wrong = error.message;
