@@ -32,6 +32,10 @@ const AT_ONCE = 4;
 const failure = (address, problem) => ({ status: 0, type: "", address, bytes: new Uint8Array(0), problem });
 const bare = address => address.replace(/#.*/s, "");
 
+// Whether this is a copy on a web site, such as GitHub Pages, where nothing can fetch
+// from the Web: serve.py answers only to these names.
+export const isHosted = () => !["localhost", "127.0.0.1"].includes(location.hostname);
+
 let running = 0;
 const queue = [];
 async function inTurn(work) {
@@ -148,6 +152,7 @@ export class Files {
     }
     if (protocol !== "http:" && protocol !== "https:")
       return [null, null, `${address}\nOnly http: and https: addresses can be loaded.`];
+    if (isHosted()) return [null, null, `${address}\nThis copy of layout98 cannot load files from the Web.`];
     let type = headers.match(/^content-type:\s*(.*?)\s*$/im)?.[1];
     if (method === "POST" && !type) {	// a form with files has its headers in the body
       const text = Array.from(body.subarray(0, 1024), c => String.fromCharCode(c)).join("");

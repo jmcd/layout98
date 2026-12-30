@@ -94,7 +94,7 @@
   import { loadEngine } from "./engine.js";
   import { read } from "./charset.js";
   import { emptyDocument, makeDocument } from "./document.js";
-  import { Files } from "./loader.js";
+  import { Files, isHosted } from "./loader.js";
   import { Toolbars } from "./toolbars.js";
   import { View } from "./view.js";
 
@@ -102,6 +102,9 @@
   const source = $("source"), pane = $("window");
   const bars = new Toolbars();
   const HOME = new URL("pages/index.html", location.href).href;
+  // What a copy without serve.py shows in place of the Web, and where that page leads.
+  const NO_WEB = new URL("pages/noweb.html", location.href).href;
+  const PROJECT = "https://github.com/jmcd/layout98";
   let openPage;
 
   // ---- history ----
@@ -298,6 +301,10 @@
       if (!/^https?:\/\//.test(address)) address = `http://${address.replace(/^https?:\/*/, "")}`;
     }
     if (URL.canParse(address) && new URL(address).origin === location.origin) asOf = "";
+    else if (isHosted() && /^https?:/i.test(address)) {
+      if (address.startsWith(PROJECT)) return void open(address, "_blank", "noopener");	// in the real browser
+      [address, asOf, request] = [NO_WEB, "", {}];
+    }
     if (frame) stop(frame);
     else stopAll();
     const mine = new AbortController(), files = filesOf(asOf);

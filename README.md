@@ -10,6 +10,11 @@ fall apart.
 
 ## Try it
 
+**<https://jmcd.github.io/layout98/>** has the engine and its sample pages, and opens HTML
+files from your computer. It cannot load pages from the Web, because browsers do not let one
+site read another and GitHub Pages cannot run the program that gets around that. For those,
+run it yourself.
+
 You need Linux, Python 3.9 or later and [Emscripten](https://emscripten.org/)
 (7.0.5 was used), with `emcc` on the PATH or emsdk in `~/.local/lib/emsdk`.
 

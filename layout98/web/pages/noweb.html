@@ -1,0 +1,32 @@
+<HTML><HEAD><TITLE>Pages from the Web</TITLE></HEAD>
+<BODY BGCOLOR="#FFFFFF" LINK="#0000EE" ALINK="#FF0000">
+<H1>The Web is not reachable from here</H1>
+<P>This copy of layout98 can show its <A HREF="index.html">sample pages</A> and HTML files
+from your computer (press Open above), but not other web sites, of today or of the past.
+<H2>Why</H2>
+<P>Netscape's engine runs as a program inside a page of your own browser. For safety, browsers
+do not let a page of one web site read the pages of another, unless that site agrees.
+Few do.
+<P>On your own computer, layout98 comes with a small server, <TT>serve.py</TT>, that fetches
+pages for it. This copy is on GitHub Pages, which only hands out files and cannot run a
+server.
+<H2>How to run it yourself</H2>
+<P>You need Linux with Git, Make and Python 3.9 or later. In a terminal, first get Emscripten,
+the compiler. It is a large download:
+<TABLE BORDER=1 CELLPADDING=6 WIDTH="100%"><TR><TD BGCOLOR="#EEEEEE"><TT>git clone https://github.com/emscripten-core/emsdk.git<BR>
+cd emsdk<BR>
+./emsdk install 7.0.5<BR>
+./emsdk activate 7.0.5<BR>
+. ./emsdk_env.sh<BR>
+cd ..</TT></TABLE>
+<P>Then build and start layout98:
+<TABLE BORDER=1 CELLPADDING=6 WIDTH="100%"><TR><TD BGCOLOR="#EEEEEE"><TT>git clone https://github.com/jmcd/layout98.git<BR>
+cd layout98/layout98<BR>
+make serve</TT></TABLE>
+<P>Open <B>http://localhost:8098/</B> in your browser. Now you can type an address, or choose a
+year to see a page as the Web Archive kept it.
+<P>The source and more about it are at
+<A HREF="https://github.com/jmcd/layout98">github.com/jmcd/layout98</A>, which opens in a new tab.
+<HR>
+<P><A HREF="index.html">Back to the samples</A>
+</BODY></HTML>

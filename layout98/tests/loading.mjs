@@ -288,6 +288,20 @@ document.open(); document.write('<BODY BGCOLOR=WHITE><IMG SRC=b.gif WIDTH=32 HEI
     assert.match((await files.send({ address: "http://b.test/" })).problem, /Is it still running/);
   },
 
+  async "on a web site, the loader has only the samples"() {
+    const calls = proxy(() => ({ headers: { "Content-Type": "text/html" }, body: "sample" })), files = new Files();
+    const { location } = globalThis;
+    globalThis.location = new URL("https://someone.github.io/layout98/");
+    try {
+      assert.equal((await files.send({ address: `${globalThis.location}pages/a.html` })).status, 200);
+      for (const reply of [await files.send({ address: "http://b.test/" }), files.fetchNow({ address: "http://b.test/a.js" })])
+        assert.match(reply.problem, /cannot load files from the Web/);
+      assert.equal(calls.length, 1);
+    } finally {
+      globalThis.location = location;
+    }
+  },
+
   async "Stop goes on without what has not come"() {
     const files = new Held({ "now.js": "1" });
     let stops = 0;
