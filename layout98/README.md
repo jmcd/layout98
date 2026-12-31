@@ -274,6 +274,10 @@ stippled in black and white on pages that set a background.
   - `mkutils.c` holds only the functions that encode a submitted form.
   - `laytable.c` and `laytags.c` dropped the style of a tag that was still open when
     a table, or a paragraph with a border, was laid out a second time.
+  - `layrelay.c` did not center or right-align the last line of a cell or caption laid out
+    a second time, as those in a table with a `WIDTH` are.
+  - `laytags.c` kept the indent of a nested list for what came after it, if the list ended
+    with a table, a rule or anything else that ends its own line.
   - `libmocha`: certificates, Java and signed scripts are left out. A link's text
     ran on into the next element's, `new Option(..., true)` used a variable that was
     never set, growing `select.length` wrote to freed memory, a new selected option

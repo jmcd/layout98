@@ -1116,6 +1116,10 @@ LO_Element * lo_rl_FitCell( lo_RelayoutState *relay_state, LO_Element *lo_ele )
 	first = lo_tv_GetFirstLayoutElement(relay_state->doc_state);
 	lo_rl_FitLayoutElements(relay_state, first);
 
+	/* layout98: end the last line here, as lo_CloseOutLayout() does.  Our callers do so
+	   too late, when it has left the line_list, and so did not center or right align it. */
+	lo_EndLayoutDuringReflow( relay_state->context, relay_state->doc_state );
+
 	/* Dummy Floating elements on a new line at the end of a document were not getting put into
 	   the line_array.  This code should ensure that anything left on the line_list gets flushed
 	   to the line_array. */
@@ -1620,6 +1624,9 @@ void lo_rl_ReflowCell( MWContext *context, lo_DocState *state, LO_CellStruct *ce
 	first = lo_tv_GetFirstLayoutElement(relay_state->doc_state);
 	lo_rl_FitLayoutElements(relay_state, first);
 
+	/* layout98: as in lo_rl_FitCell() */
+	lo_EndLayoutDuringReflow( context, state );
+
 	/* Dummy Floating elements on a new line at the end of a document were not getting put into
 	   the line_array.  This code should ensure that anything left on the line_list gets flushed
 	   to the line_array. */
@@ -1653,6 +1660,9 @@ void lo_rl_ReflowDocState( MWContext *context, lo_DocState *state )
 	first = lo_tv_GetFirstLayoutElement(relay_state->doc_state);
 	
 	lo_rl_FitLayoutElements(relay_state, first);
+
+	/* layout98: as in lo_rl_FitCell() */
+	lo_EndLayoutDuringReflow( context, state );
 
 	/* Dummy Floating elements on a new line at the end of a document were not getting put into
 	   the line_array.  This code should ensure that anything left on the line_list gets flushed

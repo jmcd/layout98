@@ -23,8 +23,8 @@ What was changed and why is in [`js98/README.md`](js98/README.md#changes-from-19
 What was changed and why is in [`layout98/README.md`](layout98/README.md#what-is-here).
 Nearly every change is marked `layout98:` in the source.
 
-- `lib/layout/`: `layimage.c`, `laylayer.c`, `layout.h`, `layspace.c`, `laytable.c`,
-  `laytags.c`, `laytext.c`, `layutil.c`
+- `lib/layout/`: `layimage.c`, `laylayer.c`, `layout.h`, `layrelay.c`, `layspace.c`,
+  `laytable.c`, `laytags.c`, `laytext.c`, `layutil.c`
 - `lib/libmocha/`: `et_mocha.c`, `et_moz.c`, `lm.h`, `lm_doc.c`, `lm_event.c`, `lm_img.c`,
   `lm_init.c`, `lm_input.c`, `lm_layer.c`, `lm_nav.c`, `lm_taint.c`, `lm_url.c`, `lm_win.c`
 - `lib/libnet/`: `mkutils.c`

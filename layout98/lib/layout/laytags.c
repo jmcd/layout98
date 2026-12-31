@@ -2475,9 +2475,10 @@ lo_UpdateStateAfterList(MWContext *context,
 	/* I don't think we need to do this as the linefeeds should reset x for us. However, if we do
 	   need this, make sure to reimplement it in a way so as to not break the editor during reflow
 	   (max_width was not being correctly set due to the fact that we were resetting x here) */
-#if 0
-  state->x = state->left_margin;
-#endif
+  /* layout98: but there is no linefeed if the list ended with one, and what came next
+     kept the indent of the list.  Nothing is on the line then, so max_width is safe. */
+  if (state->at_begin_line != FALSE)
+    state->x = state->left_margin;
   
   /* Go back and add bullets to all lines between here and the 
 	 beginning of the mailing quotation. */

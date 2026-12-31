@@ -1,0 +1,50 @@
+title ""  window 640  document 640x477
+table     x=8    y=53   w=624  h=92  
+cell      x=11   y=8    w=618  h=40  
+  text      x=306  y=9    w=27   h=19   16px "One"
+  text      x=308  y=28   w=24   h=19   16px "two"
+cell      x=11   y=56   w=281  h=42  
+  text      x=128  y=67   w=46   h=19   16px "centred"
+cell      x=294  y=56   w=185  h=42  
+  text      x=448  y=58   w=29   h=19   16px "right"
+  text      x=456  y=77   w=21   h=19   16px "last"
+cell      x=481  y=56   w=148  h=42  
+  text      x=483  y=67   w=20   h=19   16px "left"
+cell      x=11   y=100  w=281  h=42  
+  text      x=261  y=111  w=29   h=19   16px "right"
+cell      x=294  y=100  w=185  h=42  
+  text      x=374  y=102  w=24   h=19   16px "first"
+  text      x=376  y=121  w=21   h=19   16px "last"
+cell      x=481  y=100  w=148  h=42  
+  table     x=512  y=106  w=115  h=29  
+  cell      x=516  y=110  w=107  h=21  
+    text      x=563  y=111  w=12   h=19   16px "in"
+bullet    x=30   y=169  w=9    h=9   
+text      x=48   y=164  w=7    h=19   16px "a"
+bullet    x=70   y=188  w=9    h=9   
+table     x=88   y=183  w=18   h=29  
+cell      x=91   y=186  w=12   h=23  
+  text      x=93   y=188  w=8    h=19   16px "b"
+bullet    x=30   y=217  w=9    h=9   
+text      x=48   y=212  w=77   h=19   16px "after a table "
+bullet    x=70   y=236  w=9    h=9   
+text      x=88   y=231  w=8    h=19   16px "b"
+bullet    x=30   y=255  w=9    h=9   
+text      x=48   y=250  w=82   h=19   16px "after a break "
+bullet    x=70   y=274  w=9    h=9   
+text      x=88   y=269  w=8    h=19   16px "b"
+hrule     x=88   y=296  w=544  h=2   
+text      x=48   y=307  w=71   h=19   16px "after a rule "
+bullet    x=338  y=331  w=9    h=9   
+text      x=356  y=326  w=8    h=19   16px "b"
+bullet    x=30   y=350  w=9    h=9   
+text      x=48   y=345  w=81   h=19   16px "after a centre"
+table     x=8    y=383  w=624  h=86  
+cell      x=12   y=387  w=616  h=78  
+  bullet    x=35   y=393  w=9    h=9   
+  text      x=53   y=388  w=7    h=19   16px "a"
+  bullet    x=75   y=412  w=9    h=9   
+  text      x=93   y=407  w=8    h=19   16px "b"
+  hrule     x=93   y=434  w=534  h=2   
+  bullet    x=35   y=450  w=9    h=9   
+  text      x=53   y=445  w=120  h=19   16px "after a rule in a cell"
