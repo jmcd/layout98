@@ -493,6 +493,42 @@ function make() {
     }
   },
 
+  async "the small Web of 1998 has no script errors, and leads back to the start"() {
+    for (const name of ["directory", "portal", "news", "shop", "homepage", "product", "search"]) {
+      const page = await sample(`web98/${name}.html`);
+      assert.deepEqual(page.messages, [], name);
+      find(page, `${SITE}index.html`);
+    }
+  },
+
+  async "its directory searches by a script that reads the address"() {
+    const form = await sample("web98/directory.html");
+    form.type(named(form, "q"), "lighthouses");
+    form.submit(named(form, "q"));
+    const { address } = form.request();
+    assert.equal(address, `${SITE}web98/search.html?q=lighthouses`);
+    const html = readFileSync(`${web}/pages/web98/search.html`), results = q => engine(html, { ...size, address: q, ask });
+    const page = await results(address);
+    assert.equal(value(page, "q"), "lighthouses");
+    find(page, `${SITE}web98/homepage.html`);
+    const odd = await results(`${SITE}web98/search.html?q=%22%3E%3CB%3E+x`);
+    assert.equal(value(odd, "q"), '"><B> x');
+    find(odd, `${SITE}web98/search.html?q=books`);
+  },
+
+  async "its shop adds up, and its guest book can be signed"() {
+    const shop = await sample("web98/shop.html");
+    assert.equal(value(shop, "total"), "$30.97");
+    shop.type(named(shop, "soup"), "2");
+    shop.click(button(shop, "Place your order"));
+    assert.equal(value(shop, "total"), "$62.47");
+    assert.match(asked.join(), /That would be \$62\.47/);
+    assert.equal(shop.request(), null);
+    const home = await sample("web98/homepage.html");
+    home.click(button(home, "Sign!"));
+    assert.match(value(home, "book"), /\nA visitor: Great page!$/);
+  },
+
   async "a script's mistake is reported, and the page goes on"() {
     const page = await open(`<SCRIPT>missing.thing = 1</SCRIPT><A HREF="a.html">after</A>
 <FORM><INPUT TYPE=BUTTON VALUE=Go onClick="nor.that()"></FORM><SCRIPT>if (</SCRIPT>`);

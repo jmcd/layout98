@@ -1,0 +1,71 @@
+<HTML><HEAD><TITLE>Paperboat Books</TITLE>
+<SCRIPT LANGUAGE="JavaScript">
+<!-- hide from old browsers
+function dollars(cents) {
+  var rest = cents % 100;
+  return "$" + Math.floor(cents / 100) + (rest < 10 ? ".0" : ".") + rest;
+}
+function copies(field) {
+  var n = parseInt(field.value, 10);
+  if (isNaN(n) || n < 0) n = 0;
+  field.value = n;
+  return n;
+}
+// Prices are in cents, as fractions of a dollar do not add up.
+function add(form) {
+  var books = copies(form.modem) * 1196 + copies(form.tables) * 2797 + copies(form.knots) * 1440 + copies(form.soup) * 1575;
+  var post = books ? parseInt(form.post[form.post.selectedIndex].value, 10) : 0;
+  form.books.value = dollars(books);
+  form.total.value = dollars(books + post);
+}
+function order(form) {
+  add(form);
+  alert("That would be " + form.total.value + ". But this shop is invented, so nothing was ordered.");
+  return false;
+}
+// -->
+</SCRIPT></HEAD>
+<BODY BGCOLOR="#FFFFFF" LINK="#003399" VLINK="#996633" onLoad="add(document.basket)">
+<TABLE BORDER=0 WIDTH="100%"><TR><TD><IMG SRC="paperboat.gif" WIDTH=260 HEIGHT=56 ALT="Paperboat">
+<TD ALIGN=RIGHT><FONT SIZE=2>Earth's most floatable bookshop<BR><A HREF="#basket">Your basket</A> | <A HREF="directory.html">Directory</A></FONT><BR></TABLE>
+<TABLE BORDER=0 CELLSPACING=0 CELLPADDING=4 WIDTH="100%"><TR BGCOLOR="#003366" ALIGN=CENTER>
+<TD><FONT COLOR="#FFFFFF"><B>Books</B></FONT><BR><TD><FONT COLOR="#99CCFF">Music (soon)</FONT><BR><TD><FONT COLOR="#99CCFF">Videos (soon)</FONT><BR><TD><FONT COLOR="#99CCFF">Everything (later)</FONT><BR></TABLE>
+<P><FONT SIZE=5>W</FONT>ELCOME, reader! We have <B>four titles</B> in stock and can send any of them within a fortnight.
+<FORM NAME=basket onSubmit="return order(this)">
+<TABLE BORDER=0 CELLSPACING=0 CELLPADDING=6 WIDTH="100%">
+<TR BGCOLOR="#FFEECC"><TH COLSPAN=2 ALIGN=LEFT>This week's bestsellers<TH>Order
+<TR VALIGN=TOP><TD><IMG SRC="book1.gif" WIDTH=72 HEIGHT=100 BORDER=1 ALT="The Pocket Modem">
+<TD><FONT SIZE=4><B>The Pocket Modem</B></FONT><BR>by H. Baud<BR><FONT SIZE=2>Every command, from AT to ATZ, in a size that fits a shirt.</FONT><BR>
+<FONT SIZE=2>List price: <STRIKE>$14.95</STRIKE></FONT><BR><FONT COLOR="#990000"><B>Our price: $11.96</B></FONT>
+<FONT SIZE=2>You save $2.99 (20%)</FONT>
+<TD ALIGN=CENTER NOWRAP><FONT SIZE=2>Copies</FONT><BR><INPUT NAME=modem SIZE=3 VALUE=0 onChange="add(this.form)">
+<TR VALIGN=TOP><TD><IMG SRC="book2.gif" WIDTH=72 HEIGHT=100 BORDER=1 ALT="Tables Within Tables">
+<TD><FONT SIZE=4><B>Tables Within Tables</B></FONT><BR>by C. Span<BR><FONT SIZE=2>How to lay out a page. Fourth edition, now with a chapter on spacer GIFs.</FONT><BR>
+<FONT SIZE=2>List price: <STRIKE>$39.95</STRIKE></FONT><BR><FONT COLOR="#990000"><B>Our price: $27.97</B></FONT>
+<FONT SIZE=2>You save $11.98 (30%)</FONT>
+<TD ALIGN=CENTER NOWRAP><FONT SIZE=2>Copies</FONT><BR><INPUT NAME=tables SIZE=3 VALUE=1 onChange="add(this.form)">
+<TR VALIGN=TOP><TD><IMG SRC="book3.gif" WIDTH=72 HEIGHT=100 BORDER=1 ALT="Knots for Sailors">
+<TD><FONT SIZE=4><B>Knots for Sailors</B></FONT><BR>by B. Hitch<BR><FONT SIZE=2>Sixty knots, and how to get out of them.</FONT><BR>
+<FONT SIZE=2>List price: <STRIKE>$18.00</STRIKE></FONT><BR><FONT COLOR="#990000"><B>Our price: $14.40</B></FONT>
+<FONT SIZE=2>You save $3.60 (20%)</FONT>
+<TD ALIGN=CENTER NOWRAP><FONT SIZE=2>Copies</FONT><BR><INPUT NAME=knots SIZE=3 VALUE=0 onChange="add(this.form)">
+<TR VALIGN=TOP><TD><IMG SRC="book4.gif" WIDTH=72 HEIGHT=100 BORDER=1 ALT="Soup By Email">
+<TD><FONT SIZE=4><B>Soup By Email</B></FONT><BR>by Ann Ladle<BR><FONT SIZE=2>Recipes collected from a mailing list, arguments included.</FONT><BR>
+<FONT SIZE=2>List price: <STRIKE>$22.50</STRIKE></FONT><BR><FONT COLOR="#990000"><B>Our price: $15.75</B></FONT>
+<FONT SIZE=2>You save $6.75 (30%)</FONT>
+<TD ALIGN=CENTER NOWRAP><FONT SIZE=2>Copies</FONT><BR><INPUT NAME=soup SIZE=3 VALUE=0 onChange="add(this.form)">
+</TABLE>
+<A NAME="basket"></A>
+<TABLE BORDER=1 CELLSPACING=0 CELLPADDING=5 ALIGN=RIGHT BGCOLOR="#FFFFEE">
+<TR BGCOLOR="#FFEECC"><TH COLSPAN=2>Your basket
+<TR><TD>Books<TD><INPUT NAME=books SIZE=9 onFocus="this.blur()">
+<TR><TD>Postage<TD><SELECT NAME=post onChange="add(this.form)"><OPTION VALUE=300>Slow, $3.00<OPTION VALUE=895>Quick, $8.95<OPTION VALUE=0>Fetch it yourself</SELECT>
+<TR><TD><B>Total</B><TD><INPUT NAME=total SIZE=9 onFocus="this.blur()">
+<TR><TD COLSPAN=2 ALIGN=CENTER><INPUT TYPE=SUBMIT VALUE="Place your order"></TABLE>
+<H3>What readers say</H3>
+<P><B>&quot;I bought two and put one inside the other.&quot;</B><BR><FONT SIZE=2>A reader from Mill Town, about <I>Tables Within Tables</I></FONT>
+<P><B>&quot;Still tied up. Will write more later.&quot;</B><BR><FONT SIZE=2>A reader from Cape Ellery, about <I>Knots for Sailors</I></FONT>
+</FORM>
+<BR CLEAR=ALL><HR>
+<CENTER><FONT SIZE=2>An invented site, written for layout98. <A HREF="../index.html">Back to the start</A></FONT></CENTER>
+</BODY></HTML>

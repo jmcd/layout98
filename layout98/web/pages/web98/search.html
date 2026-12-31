@@ -1,0 +1,57 @@
+<HTML><HEAD><TITLE>Signpost Search Results</TITLE>
+<SCRIPT LANGUAGE="JavaScript">
+<!-- hide from old browsers
+// The query arrives in the address, as GET forms send it: ?q=two+words
+function query() {
+  var words = location.search.substring(1), at = words.indexOf("q=");
+  if (at < 0) return "";
+  words = words.substring(at + 2);
+  if (words.indexOf("&") >= 0) words = words.substring(0, words.indexOf("&"));
+  return unescape(words.replace(/\+/g, " "));
+}
+function safe(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+}
+function Site(address, name, about, words) {
+  this.address = address; this.name = name; this.about = about; this.words = words;
+}
+var sites = new Array(
+  new Site("portal.html", "HarborNet", "News, weather, stocks and everything else, on one page.",
+    "portal news daily weather stocks finance business new cool maps travel radio politics"),
+  new Site("news.html", "The Daily Patch", "Technology news, and what its readers make of it.",
+    "news technology computers internet web software linux science engineering new chat"),
+  new Site("shop.html", "Paperboat Books", "Books by mail. Prices in dollars, postage by weight.",
+    "books shopping shop business arts poetry reference libraries food sailing"),
+  new Site("homepage.html", "Wendell's Lighthouse Page", "One keeper's photographs, links and guest book.",
+    "home page lighthouses people sailing recreation travel photography society culture cool"),
+  new Site("product.html", "Tessellane Systems", "Makers of Meridian 3.0, the network that is ready.",
+    "business companies software computers internet network engineering new"));
+var asked = query();
+// -->
+</SCRIPT></HEAD>
+<BODY BGCOLOR="#FFFFFF" LINK="#0000CC" VLINK="#663399">
+<A HREF="directory.html"><IMG SRC="signpost.gif" WIDTH=290 HEIGHT=64 BORDER=0 ALT="Signpost"></A>
+<SCRIPT LANGUAGE="JavaScript">
+<!-- hide from old browsers
+var found = 0, list = "", words = asked.toLowerCase().split(" ");
+for (var i = 0; i < sites.length; i++) {
+  var text = (sites[i].name + " " + sites[i].about + " " + sites[i].words).toLowerCase(), all = asked != "";
+  for (var j = 0; j < words.length; j++) if (text.indexOf(words[j]) < 0) all = false;
+  if (!all) continue;
+  found++;
+  list += '<LI><A HREF="' + sites[i].address + '">' + sites[i].name + '</A> - ' + sites[i].about;
+}
+document.write('<FORM ACTION="search.html" METHOD=GET><INPUT NAME=q SIZE=30 VALUE="', safe(asked),
+  '"> <INPUT TYPE=SUBMIT VALUE="Search"></FORM>');
+document.write('<TABLE BORDER=0 WIDTH="100%" CELLPADDING=3><TR><TD BGCOLOR="#EEEEEE"><B>Found ', found,
+  found == 1 ? ' site' : ' sites', ' for <I>', safe(asked), '</I></B></TABLE>');
+if (found) document.write('<UL>', list, '</UL>');
+else document.write('<P>This Web has only five sites, and none is about that. Try <A HREF="search.html?q=news">news</A>, ',
+  '<A HREF="search.html?q=books">books</A> or <A HREF="search.html?q=lighthouses">lighthouses</A>.');
+// -->
+</SCRIPT>
+<NOSCRIPT><P>Searching needs JavaScript.</NOSCRIPT>
+<HR SIZE=1 NOSHADE>
+<FONT SIZE=-1><A HREF="directory.html">Signpost</A> |
+An invented site, written for layout98. <A HREF="../index.html">Back to the start</A></FONT>
+</BODY></HTML>

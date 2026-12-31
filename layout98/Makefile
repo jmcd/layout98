@@ -80,7 +80,7 @@ WEBFLAGS := -Wl,--fatal-warnings -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,wor
 	-sALLOW_MEMORY_GROWTH -sSTACK_SIZE=8MB -sFORCE_FILESYSTEM \
 	-sEXPORTED_FUNCTIONS=_malloc,_free$(ENTRIES) \
 	-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,HEAPU16,HEAP32,ccall
-WEBFILES := $(wildcard web/* web/*/*) $(wildcard fonts/*) LICENSE
+WEBFILES := $(wildcard web/* web/*/* web/*/*/*) $(wildcard fonts/*) LICENSE
 $(OBJ)/web/layout98.mjs: $(OBJ)/host/web.o $(COMMON) $(WEBFILES) js98
 	@mkdir -p $(@D)/fonts
 	cp -r web/* LICENSE $(@D)

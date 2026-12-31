@@ -35,7 +35,8 @@ and leaves out "as of".
 - `serve.py`: serves that folder, and fetches from the Web for it; see "The proxy".
 - `web/index.html`: the page. It fetches pages and keeps the history. Press Edit to
   edit the source; the page is laid out again when that or the width of the pane
-  changes. The samples are in `web/pages/`.
+  changes. The samples are in `web/pages/`. Those in `web98/` are invented sites in the
+  styles of 1998, with pictures of our own.
 - `web/toolbars.js`, `web/window.css`, `web/icons/`: the window around the page; see
   "The toolbars".
 - `web/loader.js`: gets files through `serve.py`, at most four at a time, and keeps

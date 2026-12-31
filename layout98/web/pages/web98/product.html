@@ -1,0 +1,49 @@
+<HTML><HEAD><TITLE>Tessellane Systems: Introducing Meridian 3.0</TITLE>
+<SCRIPT LANGUAGE="JavaScript">
+<!-- hide from old browsers
+// Both pictures of each button are fetched beforehand, so that it changes at once.
+var names = new Array("home", "prod", "supp", "news"), pictures = new Array();
+if (document.images)
+  for (var i = 0; i < names.length; i++)
+    for (var on = 0; on < 2; on++) {
+      pictures[names[i] + on] = new Image(96, 24);
+      pictures[names[i] + on].src = names[i] + on + ".gif";
+    }
+function over(name, on, says) {
+  window.status = says;
+  if (document.images) document.images[name].src = pictures[name + on].src;
+}
+// -->
+</SCRIPT></HEAD>
+<BODY BGCOLOR="#FFFFFF" LINK="#336699" VLINK="#336699" MARGINWIDTH=0 MARGINHEIGHT=0>
+<TABLE BORDER=0 CELLSPACING=0 CELLPADDING=0 WIDTH="100%">
+<TR><TD BGCOLOR="#333366" NOWRAP><IMG SRC="spacer.gif" WIDTH=20 HEIGHT=24><A HREF="#company" onMouseOver="over('home', 1, 'Who we are'); return true" onMouseOut="over('home', 0, ''); return true"><IMG SRC="home0.gif" NAME=home WIDTH=96 HEIGHT=24 BORDER=0 ALT="Company"></A><A HREF="#products" onMouseOver="over('prod', 1, 'What we make'); return true" onMouseOut="over('prod', 0, ''); return true"><IMG SRC="prod0.gif" NAME=prod WIDTH=96 HEIGHT=24 BORDER=0 ALT="Products"></A><A HREF="#support" onMouseOver="over('supp', 1, 'When it does not work'); return true" onMouseOut="over('supp', 0, ''); return true"><IMG SRC="supp0.gif" NAME=supp WIDTH=96 HEIGHT=24 BORDER=0 ALT="Support"></A><A HREF="portal.html" onMouseOver="over('news', 1, 'What they say'); return true" onMouseOut="over('news', 0, ''); return true"><IMG SRC="news0.gif" NAME=news WIDTH=96 HEIGHT=24 BORDER=0 ALT="Press"></A>
+<TR><TD BGCOLOR="#FF9900"><IMG SRC="spacer.gif" WIDTH=1 HEIGHT=3><TR><TD BGCOLOR="#101840" ALIGN=CENTER><IMG SRC="meridian.gif" WIDTH=420 HEIGHT=150 ALT="Meridian 3.0: The network is ready. Are you?"><BR></TABLE>
+<TABLE BORDER=0 CELLSPACING=0 CELLPADDING=0 WIDTH="100%"><TR VALIGN=TOP>
+<TD WIDTH=20><IMG SRC="spacer.gif" WIDTH=20 HEIGHT=1>
+<TD><IMG SRC="spacer.gif" WIDTH=1 HEIGHT=14><BR>
+<A NAME="products"></A><FONT FACE="Arial,Helvetica" SIZE=5 COLOR="#333366"><B>The enterprise, extended.</B></FONT>
+<P><FONT FACE="Arial,Helvetica" SIZE=2>Meridian 3.0 is the first <B>end-to-end intranet-to-extranet solution</B> that
+leverages your existing investment in cables. With new <B>PushPull&#153;</B> technology, information is where you
+need it before you know that you do.
+<P><TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 BGCOLOR="#333366" WIDTH="95%">
+<TR><TD><FONT FACE="Arial,Helvetica" SIZE=2 COLOR="#FFFFFF"><B>Feature</B></FONT><TH><FONT FACE="Arial,Helvetica" SIZE=2 COLOR="#FFFFFF">2.0</FONT><BR><TH><FONT FACE="Arial,Helvetica" SIZE=2 COLOR="#FF9900">3.0</FONT><BR>
+<TR BGCOLOR="#EEEEFF"><TD><FONT FACE="Arial,Helvetica" SIZE=2>Year 2000 ready</FONT><BR><TD ALIGN=CENTER><FONT FACE="Arial,Helvetica" SIZE=2>Until 1999</FONT><BR><TD ALIGN=CENTER><FONT FACE="Arial,Helvetica" SIZE=2><B>Yes</B></FONT><BR>
+<TR BGCOLOR="#FFFFFF"><TD><FONT FACE="Arial,Helvetica" SIZE=2>Floppy disks</FONT><BR><TD ALIGN=CENTER><FONT FACE="Arial,Helvetica" SIZE=2>11</FONT><BR><TD ALIGN=CENTER><FONT FACE="Arial,Helvetica" SIZE=2><B>34</B></FONT><BR>
+<TR BGCOLOR="#EEEEFF"><TD><FONT FACE="Arial,Helvetica" SIZE=2>Wizards</FONT><BR><TD ALIGN=CENTER><FONT FACE="Arial,Helvetica" SIZE=2>1</FONT><BR><TD ALIGN=CENTER><FONT FACE="Arial,Helvetica" SIZE=2><B>26</B></FONT><BR>
+<TR BGCOLOR="#FFFFFF"><TD><FONT FACE="Arial,Helvetica" SIZE=2>Paradigms shifted</FONT><BR><TD ALIGN=CENTER><FONT FACE="Arial,Helvetica" SIZE=2>None</FONT><BR><TD ALIGN=CENTER><FONT FACE="Arial,Helvetica" SIZE=2><B>Several</B></FONT><BR>
+</TABLE>
+<P><A NAME="company"></A><FONT FACE="Arial,Helvetica" SIZE=4 COLOR="#333366"><B>About Tessellane</B></FONT>
+<P>Founded in a garage in 1996, Tessellane Systems now has a larger garage. Read about us at
+<A HREF="news.html">The Daily Patch</A>, or find us on <A HREF="directory.html">Signpost</A>.</FONT>
+<TD WIDTH=14><IMG SRC="spacer.gif" WIDTH=14 HEIGHT=1>
+<TD WIDTH=170 BGCOLOR="#EEEEEE"><TABLE BORDER=0 CELLPADDING=10><TR><TD><FONT FACE="Arial,Helvetica" SIZE=2>
+<B><FONT COLOR="#CC6600">Free evaluation</FONT></B><BR>Try Meridian for 30 days. The download takes 29.
+<FORM onSubmit="alert('A representative will call you. Forever.'); return false">Your e-mail:<BR><INPUT NAME=email SIZE=14><BR><INPUT TYPE=SUBMIT VALUE="Send it"></FORM>
+<A NAME="support"></A><B><FONT COLOR="#CC6600">Support</FONT></B><BR>Have you tried turning it off and on again? Then see
+<A HREF="shop.html">our recommended reading</A>.
+<P><B><FONT COLOR="#CC6600">They say</FONT></B><BR><I>&quot;Either a server or a way of life.&quot;</I><BR>The Daily Patch</FONT></TABLE>
+</TABLE>
+<BR><HR SIZE=1 NOSHADE>
+<CENTER><FONT FACE="Arial,Helvetica" SIZE=1>An invented site, written for layout98. <A HREF="../index.html">Back to the start</A></FONT></CENTER>
+</BODY></HTML>
