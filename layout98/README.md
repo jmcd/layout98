@@ -278,6 +278,8 @@ stippled in black and white on pages that set a background.
     a second time, as those in a table with a `WIDTH` are.
   - `layrelay.c` crashed on a `<MULTICOL>` in a cell laid out a second time, if text came
     right before it, or if it was empty or never closed.
+  - `laytable.c` did not wrap the text of a nested table again when its columns got narrower, if
+    the cell around it had a `WIDTH`, so the text stuck out.
   - `laytags.c` kept the indent of a nested list for what came after it, if the list ended
     with a table, a rule or anything else that ends its own line.
   - `laytags.c` let `<PRE>`, `<LISTING>` and `<ADDRESS>` run on from the text before them, and

@@ -7186,6 +7186,14 @@ fprintf(stderr, "lo_EndTable called\n");
 			state->top_state->in_cell_relayout = FALSE;
 		}
 	}
+	else if (relayout_pass != FALSE)
+	{
+		/* layout98: a nested table leaves this to the outermost one, which passed
+		 * over the cell we are in if that had its final width already.  Our cells
+		 * then kept the lines of their old width.
+		 */
+		state->must_relayout_subdoc = TRUE;
+	}
 
 	table_width = 0;
 	min_table_width = 0;
