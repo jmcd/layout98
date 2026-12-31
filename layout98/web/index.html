@@ -359,6 +359,9 @@
     load({ address, asOf });
   }
 
+  // Years are for pages from the Web, which a copy without serve.py cannot show.
+  $("when").parentElement.hidden = isHosted();
+
   function chooseDate(asOf) {
     const when = $("when");
     if (![...when.options].some(({ value }) => value === asOf))
