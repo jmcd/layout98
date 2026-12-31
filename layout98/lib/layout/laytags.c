@@ -4715,6 +4715,10 @@ XP_TRACE(("lo_LayoutTag(%d)\n", tag->type));
 		 * all based on what things the parser allows to
 		 * be tags while inside them.
 		 */
+		/* layout98: the breaks around this, <LISTING> and <ADDRESS>, and at a <BR>
+		 * inside, were soft.  Those are dropped when a cell is laid out again, and
+		 * nothing put them back, so the text ran on.
+		 */
 		case P_PREFORMAT:
 		case P_PLAIN_PIECE:
 		case P_PLAIN_TEXT:
@@ -4728,7 +4732,7 @@ XP_TRACE(("lo_LayoutTag(%d)\n", tag->type));
 				LO_TextAttr *attr;
 				PA_Block buff;
 
-				lo_SetSoftLineBreakState(context, state, FALSE, 2);
+				lo_SetLineBreakState(context, state, FALSE, LO_LINEFEED_BREAK_HARD, 2, FALSE);
 
 				if ((tag->type == P_PLAIN_PIECE)||
 					(tag->type == P_PLAIN_TEXT))
@@ -4845,7 +4849,7 @@ XP_TRACE(("lo_LayoutTag(%d)\n", tag->type));
 				state->preformat_cols = 0;
 				state->preformatted = PRE_TEXT_NO;
 				state->allow_amp_escapes = TRUE;
-				lo_SetSoftLineBreakState(context, state, FALSE, 2);
+				lo_SetLineBreakState(context, state, FALSE, LO_LINEFEED_BREAK_HARD, 2, FALSE);
 				FE_EndPreSection(context);
 			}
 			break;
@@ -4865,7 +4869,7 @@ XP_TRACE(("lo_LayoutTag(%d)\n", tag->type));
 				LO_TextAttr *old_attr;
 				LO_TextAttr *attr;
 
-				lo_SetSoftLineBreakState(context, state, FALSE, 2);
+				lo_SetLineBreakState(context, state, FALSE, LO_LINEFEED_BREAK_HARD, 2, FALSE);
 
 				state->preformatted = PRE_TEXT_YES;
 				FE_BeginPreSection(context);
@@ -4885,7 +4889,7 @@ XP_TRACE(("lo_LayoutTag(%d)\n", tag->type));
 				attr = lo_PopFont(state, tag->type);
 
 				state->preformatted = PRE_TEXT_NO;
-				lo_SetSoftLineBreakState(context, state, FALSE, 2);
+				lo_SetLineBreakState(context, state, FALSE, LO_LINEFEED_BREAK_HARD, 2, FALSE);
 				FE_EndPreSection(context);
 			}
 			break;
@@ -4903,7 +4907,7 @@ XP_TRACE(("lo_LayoutTag(%d)\n", tag->type));
 				LO_TextAttr *old_attr;
 				LO_TextAttr *attr;
 
-				lo_SetSoftLineBreakState(context, state, FALSE, 1);
+				lo_SetLineBreakState(context, state, FALSE, LO_LINEFEED_BREAK_HARD, 1, FALSE);
 
 				old_attr = state->font_stack->text_attr;
 				lo_CopyTextAttr(old_attr, &tmp_attr);
@@ -4918,7 +4922,7 @@ XP_TRACE(("lo_LayoutTag(%d)\n", tag->type));
 
 				attr = lo_PopFont(state, tag->type);
 
-				lo_SetSoftLineBreakState(context, state, FALSE, 1);
+				lo_SetLineBreakState(context, state, FALSE, LO_LINEFEED_BREAK_HARD, 1, FALSE);
 			}
 			break;
 
@@ -5541,7 +5545,7 @@ XP_TRACE(("lo_LayoutTag(%d)\n", tag->type));
 			if (state->preformatted != PRE_TEXT_NO)
 #endif
 			{
-				lo_SetSoftLineBreakState(context, state, FALSE, 1);
+				lo_SetLineBreakState(context, state, FALSE, LO_LINEFEED_BREAK_HARD, 1, FALSE);
 				break;
 			}
 			lo_HardLineBreakWithClearType(context, state, clear_type, FALSE);

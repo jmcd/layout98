@@ -278,6 +278,8 @@ stippled in black and white on pages that set a background.
     a second time, as those in a table with a `WIDTH` are.
   - `laytags.c` kept the indent of a nested list for what came after it, if the list ended
     with a table, a rule or anything else that ends its own line.
+  - `laytags.c` let `<PRE>`, `<LISTING>` and `<ADDRESS>` run on from the text before them, and
+    into the text after them, in a cell laid out a second time.
   - `libmocha`: certificates, Java and signed scripts are left out. A link's text
     ran on into the next element's, `new Option(..., true)` used a variable that was
     never set, growing `select.length` wrote to freed memory, a new selected option
