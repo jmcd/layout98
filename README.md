@@ -53,6 +53,9 @@ Some parts come from others and keep their own licences: the fonts, libjpeg, lib
 `stb` and the few files whose own notice says so. See
 [`layout98/README.md`](layout98/README.md#what-is-here).
 
+The White House pages in `layout98/web/pages/africa` are work of the United States government,
+in the public domain there.
+
 This project is not connected with or endorsed by Netscape or Mozilla. The licence gives
 no right to Netscape's name or logo as trademarks; the animated logo is the placeholder
 that came with the source.

@@ -501,7 +501,20 @@ function make() {
     }
   },
 
-  async "its directory searches by a script that reads the address"() {
+  async "the White House's pages of 1998 lead to each other, and back to the start"() {
+    const page = await sample("africa/index.html");
+    assert.deepEqual(page.messages, []);
+    for (const name of ["today", "itinerary", "photo", "ghana"]) find(page, `${SITE}africa/${name}.html`);
+    find(page, `${SITE}index.html`);
+    for (const name of ["today", "itinerary", "photo", "ghana", "uganda", "rwanda", "south", "botswana", "senegal"]) {
+      const html = readFileSync(`${web}/pages/africa/${name}.html`, "latin1");
+      assert.doesNotMatch(html, /googletagmanager|menufloat/);
+      assert.deepEqual((await sample(`africa/${name}.html`)).messages, [], name);
+      for (const [, file] of html.matchAll(/(?:src|href)="?([\w-]+\.\w+)/gi)) readFileSync(`${web}/pages/africa/${file}`);
+    }
+  },
+
+  async "the small Web's directory searches by a script that reads the address"() {
     const form = await sample("web98/directory.html");
     form.type(named(form, "q"), "lighthouses");
     form.submit(named(form, "q"));
@@ -516,7 +529,7 @@ function make() {
     find(odd, `${SITE}web98/search.html?q=books`);
   },
 
-  async "its shop adds up, and its guest book can be signed"() {
+  async "the small Web's shop adds up, and its guest book can be signed"() {
     const shop = await sample("web98/shop.html");
     assert.equal(value(shop, "total"), "$30.97");
     shop.type(named(shop, "soup"), "2");

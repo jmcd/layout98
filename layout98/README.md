@@ -36,7 +36,7 @@ and leaves out "as of".
 - `web/index.html`: the page. It fetches pages and keeps the history. Press Edit to
   edit the source; the page is laid out again when that or the width of the pane
   changes. The samples are in `web/pages/`. Those in `web98/` are invented sites in the
-  styles of 1998, with pictures of our own.
+  styles of 1998, with pictures of our own. `africa/` is a real one; see "The White House's pages".
 - `web/toolbars.js`, `web/window.css`, `web/icons/`: the window around the page; see
   "The toolbars".
 - `web/loader.js`: gets files through `serve.py`, at most four at a time, and keeps
@@ -185,6 +185,18 @@ computers that connect too often; the proxy uses its connections again and leave
 archive alone for a minute or more once refused.
 
 `tests/proxy.py`, part of `make check`, runs it against servers of its own.
+
+## The White House's pages
+
+`web/pages/africa/` is part of the site that the White House made for President Clinton's trip to
+Africa in March and April 1998. It comes from the National Archives' copy,
+<https://clintonwhitehouse2.archives.gov/Africa/>. As work of the United States government it is
+in the public domain there, and our licence does not cover it. It is not connected with or
+endorsed by the White House or the National Archives.
+
+Changed: the Archives' banner and tracking script are gone, a note at the end says what the page
+is, pictures are in the same folder, and links to parts that are not here lead to the Archives.
+`country.html` was the same as `ghana.html`. `follow.html` is left out for the signature in it.
 
 ## Images
 
