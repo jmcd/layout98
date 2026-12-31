@@ -37,6 +37,8 @@ and leaves out "as of".
   edit the source; the page is laid out again when that or the width of the pane
   changes. The samples are in `web/pages/`. Those in `web98/` are invented sites in the
   styles of 1998, with pictures of our own. `africa/` is a real one; see "The White House's pages".
+  `nets30.gif` is Netscape's own "Netscape Now!" button, from
+  <https://sillydog.org/netscape/>; our licence does not cover it.
 - `web/toolbars.js`, `web/window.css`, `web/icons/`: the window around the page; see
   "The toolbars".
 - `web/loader.js`: gets files through `serve.py`, at most four at a time, and keeps

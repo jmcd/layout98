@@ -54,7 +54,8 @@ Some parts come from others and keep their own licences: the fonts, libjpeg, lib
 [`layout98/README.md`](layout98/README.md#what-is-here).
 
 The White House pages in `layout98/web/pages/africa` are work of the United States government,
-in the public domain there.
+in the public domain there. The "Netscape Now!" button on the first sample page,
+`layout98/web/pages/nets30.gif`, is Netscape's, and the licence here does not cover it.
 
 This project is not connected with or endorsed by Netscape or Mozilla. The licence gives
 no right to Netscape's name or logo as trademarks; the animated logo is the placeholder
