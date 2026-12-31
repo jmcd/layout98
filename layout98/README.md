@@ -276,6 +276,8 @@ stippled in black and white on pages that set a background.
     a table, or a paragraph with a border, was laid out a second time.
   - `layrelay.c` did not center or right-align the last line of a cell or caption laid out
     a second time, as those in a table with a `WIDTH` are.
+  - `layrelay.c` crashed on a `<MULTICOL>` in a cell laid out a second time, if text came
+    right before it, or if it was empty or never closed.
   - `laytags.c` kept the indent of a nested list for what came after it, if the list ended
     with a table, a rule or anything else that ends its own line.
   - `laytags.c` let `<PRE>`, `<LISTING>` and `<ADDRESS>` run on from the text before them, and

@@ -1,0 +1,31 @@
+title ""  window 640  document 640x260
+table     x=8    y=8    w=624  h=244 
+cell      x=11   y=11   w=256  h=137 
+  text      x=13   y=13   w=23   h=19   16px "text"
+  table     x=13   y=51   w=252  h=57  
+  cell      x=13   y=51   w=121  h=57  
+    text      x=13   y=51   w=116  h=19   16px "one two three four"
+    text      x=13   y=70   w=121  h=19   16px "five six seven eight"
+    text      x=13   y=89   w=95   h=19   16px "nine ten eleven"
+  cell      x=144  y=51   w=121  h=19  
+    text      x=144  y=51   w=42   h=19   16px "twelve"
+  text      x=13   y=127  w=32   h=19   16px "after "
+cell      x=269  y=11   w=360  h=137 
+  text      x=271  y=13   w=23   h=19   16px "text"
+  table     x=271  y=51   w=356  h=38  
+  cell      x=271  y=51   w=173  h=38  
+    bullet    x=293  y=56   w=9    h=9   
+    text      x=311  y=51   w=86   h=19   16px "one two three"
+    bullet    x=293  y=75   w=9    h=9   
+    text      x=311  y=70   w=76   h=19   16px "four five six"
+  cell      x=454  y=51   w=173  h=19  
+  text      x=271  y=108  w=32   h=19   16px "after "
+cell      x=11   y=150  w=256  h=99  
+  text      x=13   y=152  w=39   h=19   16px "empty"
+  table     x=13   y=190  w=252  h=2   
+  text      x=13   y=211  w=32   h=19   16px "after "
+cell      x=269  y=150  w=360  h=99  
+  text      x=271  y=152  w=79   h=19   16px "never closed"
+  text      x=271  y=190  w=166  h=19   16px "one two three four five six"
+  text      x=271  y=209  w=170  h=19   16px "seven eight nine ten eleven"
+  text      x=271  y=228  w=46   h=19   16px "twelve "

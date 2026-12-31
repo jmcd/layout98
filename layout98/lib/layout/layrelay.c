@@ -1246,6 +1246,7 @@ lo_rl_FitMulticolumn( lo_RelayoutState *relay_state, LO_Element *lo_ele )
 			LO_LinefeedStruct *linefeedBeforeTable = NULL;
 			LO_Element *lastElementInLastCell;
 			LO_CellStruct *lastCellElement;
+			LO_Element *firstLinefeed;
 
 			/*	Call functions to set up doc state and the multicol structure state that
 				get called during initial layout also. */
@@ -1256,13 +1257,19 @@ lo_rl_FitMulticolumn( lo_RelayoutState *relay_state, LO_Element *lo_ele )
 			/*	Traverse all cells in the line list and concatenate their line lists and
 				float lists.  Return the first element of the first cell's line list to be
 				fitted by the lo_rl_FitLayoutElements() loop */
-			XP_ASSERT(next->lo_any.type == LO_LINEFEED);
-			linefeedBeforeTable = (LO_LinefeedStruct *) next;
-			next = next->lo_any.next;
+			/* layout98: there are two linefeeds if the MULTICOL began in the middle of
+			   a line.  The second was taken for the table, which crashed. */
+			firstLinefeed = next;
+			while (next != NULL && next->lo_any.type == LO_LINEFEED)
+			{
+				linefeedBeforeTable = (LO_LinefeedStruct *) next;
+				next = next->lo_any.next;
+			}
 			
-			XP_ASSERT(next->lo_any.type == LO_TABLE);
-			if (next->lo_any.type == LO_TABLE)
-				linefeedAfterTable = (LO_LinefeedStruct *) lo_rl_RecreateElementListsFromCells(state, (LO_TableStruct *) next,
+			/* There is no table if the MULTICOL was never closed. */
+			if (linefeedBeforeTable == NULL || next == NULL || next->lo_any.type != LO_TABLE)
+				return firstLinefeed;
+			linefeedAfterTable = (LO_LinefeedStruct *) lo_rl_RecreateElementListsFromCells(state, (LO_TableStruct *) next,
 					&lastElementInLastCell);
 
 			/* Trash all the LO_TABLE and LO_CELL elements that were created to hold MULTICOL contents
@@ -1275,14 +1282,22 @@ lo_rl_FitMulticolumn( lo_RelayoutState *relay_state, LO_Element *lo_ele )
 			
 			/* Insert the state->linelist constructed above in between the linefeeds before and after
 			   the table. */
-			linefeedBeforeTable->next = state->line_list;
-			state->line_list->lo_any.prev = (LO_Element *) linefeedBeforeTable;
-			lastElementInLastCell->lo_any.next = (LO_Element *) linefeedAfterTable;
-			linefeedAfterTable->prev = lastElementInLastCell;
+			if (state->line_list != NULL && lastElementInLastCell != NULL)
+			{
+				linefeedBeforeTable->next = state->line_list;
+				state->line_list->lo_any.prev = (LO_Element *) linefeedBeforeTable;
+				lastElementInLastCell->lo_any.next = (LO_Element *) linefeedAfterTable;
+				linefeedAfterTable->prev = lastElementInLastCell;
+			}
+			else	/* layout98: nothing was in the MULTICOL */
+			{
+				linefeedBeforeTable->next = (LO_Element *) linefeedAfterTable;
+				linefeedAfterTable->prev = (LO_Element *) linefeedBeforeTable;
+			}
 
 			/* Set the next layout element to be fitted to the linefeed before the table.  This
 			   will fit all the elements that were on the cells of the table */
-			next = (LO_Element *) linefeedBeforeTable;
+			next = firstLinefeed;
 
 			/* The linelist should be NULL because we the LO_Elements
 			   within the multicol tag get laid out on a new line in the line_array */
